@@ -78,9 +78,7 @@ void DagAddRegsetRef(tagBV *bv, tagDAGNODE *node)
 }
 
 // Check references of every symbol in a bit vector.
-// @ 0x101bdc80 open
-// other: the original passes a TLS-derived value as the fourth call argument,
-// needs no frame pointer and saves ecx, esi and edi in its prologue.
+// @ 0x101bdc80 forced conv ?DagChkSymRefs@@YIXPAUtagSYM@@PAUtagDAGNODE@@IPAVTuple@@@Z dead=3; frame align pad
 void DagChkRegsetRefs(tagBV *bv, tagDAGNODE *node, unsigned int mode, Tuple *tuple)
 {
     unsigned int index = SbvNext(bv);

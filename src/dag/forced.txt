@@ -13,3 +13,4 @@ dag/symbols.cpp  ?DagGetSymListNode@@YIPAUtagDAGSYMLIST@@XZ  10196750  0,1,3,2
 dag/refs.cpp  ?DagAddRegsetRef@@YIXPAUtagBV@@PAUtagDAGNODE@@@Z  101bdb70  frame align pad; shrinkwrap off
 dag/refs.cpp  ?DagChkMemrefRefs@@YIXPAVTuple@@PAUtagDAGNODE@@I0@Z  101bdbc0  frame align pad
 dag/refs.cpp  ?DagChkRegsetDefs@@YIXPAUtagBV@@PAUtagDAGNODE@@IPAVTuple@@@Z  101bdc30  shrinkwrap off
+dag/refs.cpp  ?DagChkRegsetRefs@@YIXPAUtagBV@@PAUtagDAGNODE@@IPAVTuple@@@Z  101bdc80  conv ?DagChkSymRefs@@YIXPAUtagSYM@@PAUtagDAGNODE@@IPAVTuple@@@Z dead=3; frame align pad
