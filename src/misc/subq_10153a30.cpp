@@ -1,9 +1,12 @@
-// @ 0x10153a30 open 71% other: the 2012 body is restructured against 2005 CgiCheckForLargeTypeCoverage (range-checked equiv chain, extra locals, profile block order)
-// Does the set of equivalent syms cover the whole of the base type with 8-byte pieces of fp/xmm type?
-// Returns 8 when so (and sets *flag), else 0. The 2005 compiler has it as CgiCheckForLargeTypeCoverage.
+// MscCheckForLargeTypeCoverage from misc.obj: whether the 8-byte parts of a large symbol cover all of it.
+// The 2005 compiler has it as CgiCheckForLargeTypeCoverage.
+struct tagSYMBOL {
+    char field_0[0x3f];
+    unsigned char flags3f;                          // 0x3f, bit 0x40 tested
+};
 struct tagSYM {
-    unsigned ty;                                    // 0x00
-    struct tagType *field_4;                         // 0x04
+    unsigned type;                                  // 0x00: bits 0..11 the size, 12..16 the base type
+    tagSYMBOL *symbol;                              // 0x04
     char field_8[4];
     tagSYM *base;                                   // 0x0c
     tagSYM *equivNext;                              // 0x10
@@ -13,74 +16,78 @@ struct tagSYM {
     char field_2c[4];
     unsigned char alignCode;                        // 0x30
 };
-
-struct tagType {
-    char field_0[0x3f];
-    unsigned char field_3f;                         // 0x3f, bit 0x40 tested
-};
-
-struct tagBV;
-tagBV *__fastcall FbvCreate(int pool, unsigned long bits);
-void __fastcall FbvSetBit(tagBV *bv, unsigned long bit);
-unsigned char __fastcall FbvTestBit(tagBV *bv, unsigned long bit);
-void __fastcall BvFreePbv(tagBV *bv);
-
-struct Module {
+struct tagMOD {
     char field_0[0x363];
     unsigned char field_363;
 };
-extern __declspec(thread) Module *tls_850;
-extern __declspec(thread) char tls_8[];
-static __forceinline Module *State_850()
-{
-    char *state = tls_8;
-    __assume(state != 0);
-    return *(Module **)(state + 0x848);
-}
+struct ThreadState { char field_0[0x848]; tagMOD *module; };
+extern __declspec(thread) ThreadState tls_8;
 
-int __fastcall MscCheckForLargeTypeCoverage(tagSYM *base, int *flag)
+struct tagBV;
+enum tagMEMPOOL {};
+tagBV *FbvCreate(tagMEMPOOL pool, unsigned long bits);
+void FbvSetBit(tagBV *bv, unsigned long bit);
+unsigned char FbvTestBit(tagBV *bv, unsigned long bit);
+void BvFreePbv(tagBV *bv);
+
+static __forceinline unsigned BaseType(tagSYM *s) { return (s->type >> 12) & 0x1f; }
+static __forceinline unsigned short TypeSize(tagSYM *s) { return (unsigned short)s->type & 0xfff; }
+
+// @ 0x10153a30 open 90% regalloc: with counts, frame align pad, spill of the constants 0xfff and 0x10 and bit in ebx forced, base->size still stays in eax over the loop body, where the original has it in ecx and loads it again
+// Returns 8 when the parts cover it, the whole size when one part is a vector of that size, 16 when the module
+// says so, else 0. *allFloat: every part is a floating value (base type 5).
+int __fastcall MscCheckForLargeTypeCoverage(tagSYM *base, int *allFloat)
 {
-    tagBV *bv = FbvCreate(9, base->size);
-    char align = base->alignCode;
-    int cover = 0;
-    int allX87 = 1;
-    tagSYM *s = base;
-    int alignMask = 2 << (align - 1);
+    tagBV *covered = FbvCreate((tagMEMPOOL)9, base->size);
+    int parts = 0;
+    int align = 2 << (base->alignCode - 1);
+    int isFloat = 1;
 
     if (base->base != base)
         return 0;
-    if (base->field_4 != 0)
-        allX87 = (base->field_4->field_3f & 0x40) != 0;
+    ThreadState *state = &tls_8;
+    __assume(state != 0);
+    if (state->module->field_363)
+        return 0x10;
+    if (base->base->symbol)
+        if (base->base->symbol->flags3f & 0x40)
+            isFloat = 0;
+    tagSYM *s = base;
     do {
-        if (s->size == base->size &&
-            ((State_850()->field_363 >= 3 && (s->ty & 0xf000) == 0xd000) ||
-             (State_850()->field_363 >= 2 && (s->ty & 0xf000) == 0xc000))) {
-            if (flag != 0)
-                *flag = 0;
-            BvFreePbv(bv);
-            return s->size;
+        if (s->size == base->size) {
+            if ((BaseType(s) == 0xc && TypeSize(s) <= 0x10) ||
+                BaseType(s) == 0xf) {
+                if (allFloat)
+                    *allFloat = 0;
+                BvFreePbv(covered);
+                return s->size;
+            }
         }
-        if (s->size == 8 && (s->ty >> 12) != 6 && (s->ty >> 12) != 7 &&
-            ((s->offset + alignMask) & 7) == 0) {
-            int o;
-            if ((s->ty >> 12) != 5)
-                allX87 = 0;
-            cover++;
-            for (o = s->offset; o < s->offset + s->size; o++)
-                FbvSetBit(bv, o);
+        if (base->offset <= s->offset &&
+            base->offset + base->size >= s->offset + s->size &&
+            s->size == 8) {
+            if (BaseType(s) != 6 &&
+                BaseType(s) != 7 &&
+                ((align + s->offset) & 7) == 0) {
+                if (BaseType(s) != 5)
+                    isFloat = 0;
+                parts++;
+                for (int bit = s->offset; bit < s->offset + s->size; bit++)
+                    FbvSetBit(covered, bit);
+            }
         }
         s = s->equivNext;
-    } while (s != 0);
-    if (cover > 0 && base->size > 0) {
-        int o;
-        for (o = 0; o < base->size; o++)
-            if (!FbvTestBit(bv, o)) {
-                cover = 0;
+    } while (s);
+    if (parts > 0) {
+        for (int bit = 0; bit < base->size; bit++) {
+            if (!FbvTestBit(covered, bit)) {
+                parts = 0;
                 break;
             }
+        }
     }
-    if (flag != 0)
-        *flag = allX87;
-    BvFreePbv(bv);
-    return -(cover != 0) & 8;
+    if (allFloat)
+        *allFloat = isFloat;
+    BvFreePbv(covered);
+    return parts ? 8 : 0;
 }

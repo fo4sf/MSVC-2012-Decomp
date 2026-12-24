@@ -2,8 +2,8 @@
 1004ef00  open  83% layout: the 16 AbortInProgress/ExitPass checks stand out of line in the original (profiled function); the rest matches modulo registers
 10094940  open  66% frame: and esp,-8 alignment missing; the profile puts the abort and error paths out of line (they are inline here) and reloads tls_dd24 before each use
 10095ea0  open  89%
-10095f30  open  96% layout: profiled build tail-jumps the cold _Xlength block out of the function; our rotate call keeps the tagSYMBOL ICF name where the original kept tagMOD's
-100960e0  open  67% other: the original's profile build dropped the try/catch EH prolog of _Insert_hint; the real header keeps it 67%
+10095f30  open  98% layout: byte-exact with `layout 0,2,4,7,9,21,10,15,16,20,22,11,12,13,14,17,19,5,6,8,18,3/1` forced, but its cold piece (0x102a9056, 23 bytes) was folded with the one of 0x10093f70, and data/functions.csv gives it to that function only: the check then sees a jump out of the function. It is proven as soon as the table lists the piece here too
+100960e0  open  90% inline: the source is right; the profile inlined less at the two hot compares and == against begin and end, and left the other four less and one == as calls (forced with inline lines on the second half of _Insert_hint: less #7 #8 #11 #12, == #6). Left then: 0 kept in edi, the address of the hint key shared with the cold compare, and the registers
 100f30f0  open  59% layout: the call sequence (queue ctor, graph ctor/Schedule, worker
 100faf20  open  54%
 100fb730  open  72% regalloc: full pipeline reconstructed in the original order from the listing plus the 2005 dop2; the original is a profiled build (eager callee-saved pushes, out-of-line module loop) so registers and block layout differ
@@ -11,6 +11,5 @@
 1011b150  open  80% other: the dead bool argument of FgBuildFlowGraphMinimal is left in edx by the plain build; the original LTCG build dropped it
 101206c0  open  66% schedule: the TLS base load is hoisted above the prologue pushes; after that the register roles differ
 101b0ca0  open  82% frame: 0x10 frame against 0xc; the original drops dead arguments (Remove's second, MakeReturn's unused Tuple) and its block order is the profile's
-101d4300  open  77% inline: less/iterator calls inlined; LTCG whole-program choices differ
 101d43f0  open  other: switch over exception codes with fatalnoexit calls; source shape not recovered
 101d4620  open  other: long pass pipeline with many globals; source shape not recovered

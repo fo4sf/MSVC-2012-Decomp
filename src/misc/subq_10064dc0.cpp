@@ -1,10 +1,5 @@
-// build: ltcg
-// @ 0x10064dc0 open 79%
-// MscDeleteUnrefSsr: under /LTCG /OPT:REF free an unreferenced ssr (other than __fltused);
-// returns 1 if freed. From misc.obj. The shape is the 2005 source's (misc.c); the field
-// offsets, the module check (thread-local global state + BGI flag) are the 2012 ones.
-// TLS is reached the way the original does: fs:[0x2c] -> tls_index slot -> block base;
-// __declspec(thread) would emit fs:[0] instead (see src/globopt/symavail.cpp).
+// MscDeleteUnrefSsr: when linking with /LTCG and /OPT:REF, frees a symbol that nothing refers to (other than __fltused);
+// returns whether it did. From misc.obj; the shape is the 2005 source's.
 #include <string.h>
 
 class ValidateNoWorkerWrite {};
@@ -17,41 +12,34 @@ struct tagSYMBOL {
     char field_08[0x18];
     unsigned flags;           // 0x20
     char field_24[0x20];
-    void *field_44;           // 0x44
-    char field_48[0x15];
+    unsigned char field_44;   // 0x44
+    char field_45[0x18];
     unsigned short field_5d;  // 0x5d
 };
 #pragma pack(pop)
 
-struct tagGLOBALSTATE {
+struct ModuleState {
     char field_0[0x398];
     unsigned char flags_398;  // 0x398
 };
 
-extern "C" unsigned long __readfsdword(unsigned long offset);
-extern int tls_index;                          // the module's TLS slot index
-extern AccessControlled<int, ValidateNoWorkerWrite> Ltcg, OptRef;
-extern int g_103e794c;                         // BGIEnabled
-extern char g_10018724[];                      // the "__fltused" name compared below
-
+extern __declspec(thread) ModuleState *tls_850;
+extern AccessControlled<int, ValidateNoWorkerWrite> Ltcg, OptRef, BGIEnabled;
 int SsrFree(tagSYMBOL *);
 
-static __forceinline tagGLOBALSTATE *tls_state()
-{
-    return *(tagGLOBALSTATE **)((char *)((void **)__readfsdword(0x2c))[tls_index] + 0x850);
-}
+// the __assume makes the compiler read the field at each use (docs/codegen.md, "Reading fields")
+static __forceinline unsigned FlagsOf(tagSYMBOL *s) { __assume(s != 0); return s->flags; }
 
+// @ 0x10064dc0 forced 0,11,1,2,3,4,6,8,9,10/5,7; shrinkwrap off
 unsigned char __fastcall MscDeleteUnrefSsr(tagSYMBOL *ssr)
 {
-    if (Ltcg.value != 0 && OptRef.value != 0 && ssr->field_5d == 0 && (ssr->flags & 0x2000) == 0)
-    {
-        if (g_103e794c != 0 && tls_state() == 0)
-            return 0;
-        if ((tls_state()->flags_398 & 2) != 0 && (ssr->flags & 0x2000000) != 0)
-            return 0;
-        if (((unsigned)ssr->field_44 & 1) == 0 &&
-            memcmp(ssr->name, g_10018724, 10) != 0)
-            return (unsigned char)SsrFree(ssr);
-    }
+    if (!Ltcg.value || !OptRef.value || ssr->field_5d != 0 || (FlagsOf(ssr) & 0x2000))
+        return 0;
+    if (BGIEnabled.value && !tls_850)
+        return 0;
+    if ((tls_850->flags_398 & 2) && (FlagsOf(ssr) & 0x2000000))
+        return 0;
+    if (!(ssr->field_44 & 1) && memcmp(ssr->name, "__fltused", 10) != 0)
+        return SsrFree(ssr);
     return 0;
 }

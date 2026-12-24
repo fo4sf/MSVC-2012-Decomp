@@ -30,14 +30,25 @@ struct tagNCOLRANGE {
     int stopsInside;
 };
 
-// @ 0x1018d6a0 open 79% regalloc: the original keeps out in esi and count in edi, reloading TLS for each single-block boundary check. Here count spills and the checks share a slot table load.
+// The original loads both table pointers again for every field it reads, and only a slot's first field is read through
+// the plain table (its address then has the index first).
+static __forceinline ClusterSlot *Slots()
+{
+    return *(ClusterSlot *volatile *)&tls_0.slots;
+}
+static __forceinline BlockData *Blocks()
+{
+    return *(BlockData *volatile *)&tls_0.data;
+}
+
+// @ 0x1018d6a0 forced 0,5,6,7,13,17,18,19,8,9,11,15,16,14,1,3,12,2,4,10; reg _last$1 ebx; reg _count$1 edi; prio _last$1 first; prio _count$1 first; order 9 2 < 1
 int NColCopyClusterToRangesArray(tagNCOLRANGE *out, tagNCOLCLUSTER *cluster)
 {
     unsigned first = cluster->first;
     unsigned last = cluster->last;
     unsigned id = cluster->id;
-    if (first == last && (tls_0.slots[first].first != id || tls_0.slots[first].last != id)) {
-        out->stopsInside = tls_0.slots[first].last != id;
+    if (first == last && (tls_0.slots[first].first != id || Slots()[first].last != id)) {
+        out->stopsInside = Slots()[first].last != id;
         out->begin = cluster->start;
         out->end = cluster->end;
         return 1;
@@ -46,25 +57,25 @@ int NColCopyClusterToRangesArray(tagNCOLRANGE *out, tagNCOLCLUSTER *cluster)
     int count = 0;
     for (unsigned i = first; i <= last; ++i) {
         if (tls_0.slots[i].first == id) {
-            out->begin = tls_0.data[i].start;
-            if (tls_0.slots[i].last == id) {
-                if (tls_0.slots[i].end) {
+            out->begin = Blocks()[i].start;
+            if (Slots()[i].last == id) {
+                if (Slots()[i].end) {
                     out->stopsInside = 1;
-                    out->end = tls_0.slots[i].end;
+                    out->end = Slots()[i].end;
                     ++count;
                     ++out;
-                    out->begin = tls_0.slots[i].start;
+                    out->begin = Slots()[i].start;
                 }
-                out->end = tls_0.data[i + 1].start - 1;
+                out->end = Blocks()[i + 1].start - 1;
                 out->stopsInside = 0;
             } else {
-                out->end = tls_0.slots[i].end;
+                out->end = Slots()[i].end;
                 out->stopsInside = 1;
             }
-        } else if (tls_0.slots[i].last == id) {
+        } else if (Slots()[i].last == id) {
             out->stopsInside = 0;
-            out->begin = tls_0.slots[i].start;
-            out->end = tls_0.data[i + 1].start - 1;
+            out->begin = Slots()[i].start;
+            out->end = Blocks()[i + 1].start - 1;
         } else {
             continue;
         }

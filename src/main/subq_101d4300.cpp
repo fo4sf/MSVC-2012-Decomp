@@ -1,56 +1,44 @@
-// @ 0x101d4300 open 77% inline: less/iterator calls inlined; LTCG whole-program choices differ
+// build: ltcg
+// @ 0x101d4300 exact
 // std::_Tree::_Insert_nohint for the symbol timing map (main.obj).
 #define _HAS_EXCEPTIONS 0
 #include "pool.h"
 #include <map>
 #include <utility>
-#include <cstdlib>
+#include <stdlib.h>
 
 struct tagSYMBOL;
 union _LARGE_INTEGER { struct { unsigned LowPart; long HighPart; } u; long long QuadPart; };
-typedef tagSYMBOL *SymPtr;
+typedef std::pair<_LARGE_INTEGER, _LARGE_INTEGER> TimeSpan;
+typedef std::_Tree_node<std::pair<tagSYMBOL *const, TimeSpan>, void *> TimingNode;
+
+// Pool 48 is the ordinary heap: its nodes are freed one by one.
+template<>
+inline void UTCPoolAllocator<48, TimingNode>::deallocate(TimingNode *node, size_type) const
+{
+    free(node);
+}
 
 namespace std {
-// The comparator stays an out-of-line call in the original.
-template<> struct less<SymPtr> {
-    __declspec(noinline) bool operator()(const SymPtr &, const SymPtr &) const;
-};
-}
-typedef std::pair<SymPtr, std::pair<_LARGE_INTEGER, _LARGE_INTEGER> > TimingEntry;
-typedef std::_Tree_node<std::pair<SymPtr const, std::pair<_LARGE_INTEGER, _LARGE_INTEGER> >, void *> TimingNode;
 
-// The original's duplicate path gives the node back to the C heap (it calls free),
-// so the pool allocator's deallocate for this node does too.
-template <> class UTCPoolAllocator<48, TimingNode> {
-public:
-    typedef TimingNode value_type;
-    typedef TimingNode *pointer;
-    typedef const TimingNode *const_pointer;
-    typedef TimingNode &reference;
-    typedef const TimingNode &const_reference;
-    typedef size_t size_type;
-    typedef ptrdiff_t difference_type;
-    template <class U> struct rebind { typedef UTCPoolAllocator<48, U> other; };
+typedef _Tree_val<_Tree_simple_types<std::pair<tagSYMBOL *const, TimeSpan> > > TimingVal;
 
-    UTCPoolAllocator() {}
-    template <class U> UTCPoolAllocator(const UTCPoolAllocator<48, U> &) {}
-    pointer allocate(size_type n) const { return (pointer)getmem(48, n * sizeof(TimingNode)); }
-    pointer allocate(size_type n, const void *) const { return (pointer)getmem(48, n * sizeof(TimingNode)); }
-    void deallocate(pointer p, size_type) const { free(p); }
-    size_type max_size() const { return (size_type)-1 / sizeof(TimingNode); }
-    pointer address(reference r) const { return &r; }
-    const_pointer address(const_reference r) const { return &r; }
-    void construct(pointer p, const TimingNode &v) const { new ((void *)p) TimingNode(v); }
-    template <class U> void construct(pointer p, U &&v) const { new ((void *)p) TimingNode(std::forward<U>(v)); }
-    void destroy(pointer p) const { p->~TimingNode(); }
+template<>
+struct less<tagSYMBOL *> {
+    __declspec(noinline) bool operator()(tagSYMBOL *const &_Left, tagSYMBOL *const &_Right) const
+    {
+        return _Left < _Right;
+    }
 };
 
-typedef std::map<SymPtr, std::pair<_LARGE_INTEGER, _LARGE_INTEGER>, std::less<SymPtr>,
-    UTCPoolAllocator<48, TimingEntry> > TimingMap;
+// Calls in the original.
+template<>
+bool _Tree_const_iterator<TimingVal>::operator==(const _Tree_const_iterator<TimingVal> &) const;
+// The original link folded our calls into these, so the names have to exist.
+template class _String_const_iterator<_String_val<_Simple_types<char> > >;
+template struct less<unsigned int>;
 
-// Instantiates _Insert_nohint<TimingEntry &, TimingNode *> through the
-// value_type insert overload, as in the original.
-void timing_insert(TimingMap &_Map, SymPtr _Key, std::pair<_LARGE_INTEGER, _LARGE_INTEGER> _Val)
-{
-    _Map.insert(std::make_pair(_Key, _Val));
 }
+
+template class std::map<tagSYMBOL *, TimeSpan, std::less<tagSYMBOL *>,
+    UTCPoolAllocator<48, std::pair<tagSYMBOL *, TimeSpan> > >;

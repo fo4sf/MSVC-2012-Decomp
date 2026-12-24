@@ -36,6 +36,7 @@ p2symtab/name_lookup.cpp  ?remove_segment@@YIXPAUtagSYMBOL@@@Z  10118570  0,1,14
 p2symtab/put_init.cpp  ?put_init@@YIPAUinitil@@PAU1@PAUtagSYMBOL@@@Z  1011e160  0,6,7,10,14,15,17,19,8,9,18,16,11,12,13/1,2,3,4,5; reg kind cl; shrinkwrap off
 p2symtab/global_lookup.cpp  ?symlookglobal@@YIPAUtagSYMBOL@@KPAUtagMOD@@@Z  1011fa60  0,3,4,5,8,9,6,7,10,11,12,13,16,17,14,15/1,2; conv ?GetL2Ssr@tagSSRMAP@@QAEPAUtagSYMBOL@@_N@Z dead=1
 p2symtab/name_lookup.cpp  ?share_namestring@@YIHPAUtagSYMBOL@@H@Z  10120180  0,2,3,4,5,6,7,12,14,15,8,11,13,1/9,10
+p2symtab/putsym_b18.cpp  ?putsym@@YIPAUtagSYMBOL@@PAUtagSYMTAB@@PAU1@W4PutSymFlags@@@Z  10123080  0,1,2,3,4,7,8,10,18,25,26,27,28,30,33,34,36,37,38,5,6,9,19,20,21,29,31,32/11,12,13,14,15,16,17,22,23,24,35; frame align on
 p2symtab/newlabel.cpp  ?newlabel@@YIPAUtagSYMBOL@@XZ  101231f0  0,1,2,3,12,13,14/4,5,6,7,8,9,10,11; frame align pad
 p2symtab/record_types.cpp  ?ssr_sizeof@@YIHW4tagSSR_TYPE@@@Z  101239c0  0,1,2,3,4,5,6,13,16,26,17,18,19,24,27,7,12,15,20,23,8,9,10,14,11,21,22,25/28,30,31,32,29
 p2symtab/record_input.cpp  ?ReadCorSig@@YIPAUtagCORSIG@@PAUtagILMAP@@HH@Z  1012cf30  0,3,4,6,7,1,2,5; shrinkwrap off; speed off

@@ -2,6 +2,9 @@
 // Test whether two points-at sets might alias, including stack overlays.
 #include "accessors.h"
 
+extern "C" void _ReadWriteBarrier();
+#pragma intrinsic(_ReadWriteBarrier)
+
 CHECKED_READ(sym)
 
 struct tagSYM;
@@ -52,19 +55,28 @@ unsigned char __fastcall ItfIndirPasIsPtr(unsigned);
 
 static __forceinline unsigned char CommonBits(tagBV *left, tagBV *right)
 {
-    unsigned __int64 *x = left->bits;
     unsigned __int64 *y = right->bits;
     unsigned words = (left->bitCount + 63) >> 6;
+    unsigned __int64 *x = left->bits;
     for (unsigned i = 0; i < words; ++i) {
-        if (*y++ & *x++)
+        if (y[i] & x[i])
             return 1;
     }
     return 0;
 }
 
+// The sets from tls_0.count on are fields of a lower one.
+static __forceinline unsigned FieldOf(unsigned pas)
+{
+    _ReadWriteBarrier();                    // the count is read again
+    return pas - tls_0.count;
+}
+
 static __forceinline unsigned BaseSet(unsigned pas)
 {
-    return pas < tls_0.count ? pas : tls_0.fields[pas - tls_0.count].base;
+    if (pas >= tls_0.count)
+        pas = tls_0.fields[FieldOf(pas)].base;
+    return pas;
 }
 
 static __forceinline bool IsSpecial(unsigned pas)
@@ -72,7 +84,7 @@ static __forceinline bool IsSpecial(unsigned pas)
     return tls_0.types[BaseSet(pas)] == 1;
 }
 
-// @ 0x100de4f0 open 79% layout: bit intersection and field comparisons have different block order and cold splitting
+// @ 0x100de4f0 open 84% layout: field comparison and field lookups moved away; a is in ebx in the original, in edi in ours, and the loop over the bits differs
 int __fastcall ItfPasInterf(unsigned a, unsigned b)
 {
     if (a == 2 || b == 2)
@@ -87,17 +99,17 @@ int __fastcall ItfPasInterf(unsigned a, unsigned b)
     if (a == b || a == 1 || b == 1)
         return 1;
     if (a >= tls_0.count) {
-        a -= tls_0.count;
+        a = FieldOf(a);
+        _ReadWriteBarrier();
         if (b >= tls_0.count && tls_0.compareFields) {
-            Field &x = tls_0.fields[a];
-            Field &y = tls_0.fields[b - tls_0.count];
-            if (x.object == y.object)
-                return x.size + x.offset > y.offset && y.size + y.offset > x.offset;
+            unsigned other = FieldOf(b);
+            if (tls_0.fields[a].object == tls_0.fields[other].object)
+                return tls_0.fields[a].size + tls_0.fields[a].offset > tls_0.fields[other].offset
+                    && tls_0.fields[other].size + tls_0.fields[other].offset > tls_0.fields[a].offset;
         }
         a = tls_0.fields[a].base;
     }
-    if (b >= tls_0.count)
-        b = tls_0.fields[b - tls_0.count].base;
+    b = BaseSet(b);
     int any = CommonBits(tls_0.sets[a], tls_0.sets[b]);
     if (any) {
         if (IsSpecial(a) && ItfIndirPasIsPtr(b))

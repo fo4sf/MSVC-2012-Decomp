@@ -1,7 +1,11 @@
+// build: ltcg
 // Removing assume tuples from the instruction stream during global optimisation.
 // Walks every tuple of the function and drops the ones that are assumptions.
-// @ 0x10155fc0 open 91% layout: the profiled build moves the dst handling to a cold piece; the source differs in the dead-argument drop of Tuple::Remove and register choices for u and dst
+// @ 0x10155fc0 forced 0,1,2,3,4,24,25,5,23,6,19,20,22,21/7,8,9,10,11,12,13,14,15,16,17,18; speed off; frame align pad; conv ?Remove@Tuple@@SIXPAV1@H@Z dead=1; cse L35#2 off; cse L37#2 off; slot _next$1 -8; slot _found -12; reg t382 ecx; reg t391 ecx
 #include "flowblocks.h"
+#include "accessors.h"
+
+CHECKED_READ(sym)
 
 extern "C" unsigned long __readfsdword(unsigned long offset);
 extern "C" int _tls_index;             // the CRT's __tls_index
@@ -32,12 +36,23 @@ static __forceinline int KindMask(Tuple *t)
     return mask;
 }
 
+__declspec(noinline) Tuple *Tuple::FindPrevInstrBB(Tuple *t)
+{
+    for (t = t->prev; t; t = t->prev) {
+        if (t->flags & TUPLE_IS_INSTR)
+            return t;
+        if (t->kind == KIND_BLOCK)
+            break;
+    }
+    return 0;
+}
+
 void GoptRemoveAssumes(tagFUNC *func)
 {
     tagFLOWGRAPH *graph = func->graph;
     Tuple *end = graph->last->last;            // last block's last tuple
     Tuple *t = graph->first->marker->next;     // first block's first instruction
-    Tuple *next, *dst, *found;
+    Tuple *next, *dst;
     if (t == end)
         return;
     int tls_slot = _tls_index;           // the original keeps the TLS slot in ebx across the flags
@@ -46,6 +61,7 @@ void GoptRemoveAssumes(tagFUNC *func)
         if (t->opcode == 0x58d || t->opcode == 0x58e) {
             dst = t->dst;
             if (dst) {
+                Tuple *found;            // the use, then the assignment made for it
                 if (KindMask(dst)) {
                     tagSYM *sym = dst->sym;
                     if (sym->field_18) {
@@ -59,21 +75,18 @@ void GoptRemoveAssumes(tagFUNC *func)
                     }
                 }
                 if (dst) {
-                    Tuple *u = Tuple::MakeUnary(
+                    Tuple *copy = Tuple::MakeUnary(
                         0x510, t->type, t->dst, t->src,
                         Tuple::InsertBefore, t);
-                    dst = u->dst;
-                    if (KindMask(dst)) {
-                        tagSYM *sym = dst->sym;
-                        if (sym->field_18) {
-                            tagSymInner *inner = (tagSymInner *)sym->field_0c;
-                            if (inner->field_10 == 0)
-                                sym->field_18 = 0;
-                            else
-                                SymSetSyDef(sym, 0);
-                        }
+                    dst = copy->dst;
+                    found = copy;            // after the load of dst, as in the original
+                    if (KindMask(dst) && Read_sym(dst)->field_18) {
+                        if (((tagSymInner *)Read_sym(dst)->field_0c)->field_10 == 0)
+                            Read_sym(dst)->field_18 = 0;
+                        else
+                            SymSetSyDef(Read_sym(dst), 0);
                     }
-                    HshEnterAssign(u, 1);
+                    HshEnterAssign(found, 1);
                 }
             }
             {

@@ -8,7 +8,7 @@ struct SsaForwardVect {
 };
 extern __declspec(thread) SsaForwardVect *tls_114cc;    // by definition number
 
-// @ 0x10169170 open 86%
+// @ 0x10169170 open 86% regalloc: with frame align on and seven registers forced, left are base and index swapped in two addresses, 0xff8 kept in ebx before its cmp, and two scheduling choices; 15 spellings of the sums tried
 void SsaAllocateForwardVects()
 {
     for (unsigned i = 0; i <= tls_114dc; ++i) {

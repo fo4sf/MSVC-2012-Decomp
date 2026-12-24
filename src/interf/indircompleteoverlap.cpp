@@ -29,6 +29,8 @@ public:
     Tuple *src;            // 0x30
     Tuple *dst;            // 0x34
     long offset;           // 0x38
+    // __assume: tested in memory, not against the register that holds 0
+    Tuple *Dst() { Tuple *d = dst; __assume(d != (Tuple *)1); return d; }
 };
 
 struct tagSYM {
@@ -65,19 +67,33 @@ static __forceinline bool WalkAddSub(Tuple *def, tagSYM **outSym, long *outOff)
     return true;
 }
 
-// @ 0x101cc630 open 93% regalloc: whole body (406B vs 411B); identical sub esp, 0x10 frame and logic except esi=0 hoisted above t1->dst check and ebx/edi swap across WalkAddSub
+// Not 0 for the operand kinds 1 and 2. __assume keeps the whole mask in a register.
+static __forceinline int RegisterMask(unsigned char k)
+{
+    int m = (1 << k) & 6;
+    __assume(m <= 6);
+    return m;
+}
+
+static __forceinline unsigned SizeOf(const Tuple *t)
+{
+    unsigned n = (unsigned short)t->type.bits & 0xfff; __assume(n < 0x1000); return n;
+}
+
+// @ 0x101cc630 forced copyprop L27#28 off; cse L15#5 off; copyprop L15#25 off; cse L27#5 off; reg _t2$1 ebx
 int __fastcall IndirCompleteOverlap(Tuple *t1, Tuple *t2)
 {
-    if (t1->dst || t2->dst)
+    if (t1->Dst() || t2->Dst())
         return 0;
 
     Tuple *b1 = t1->src;
     long off1 = t1->offset;
     long off2 = t2->offset;
     tagSYM *s1;
-    tagSYM *s2 = 0;
+    tagSYM *s2;
     unsigned char k1 = b1->kind;
-    if (((1 << k1) & 6) && b1->sym->value
+    int m1 = RegisterMask(k1); s2 = 0;
+    if (m1 && b1->sym->value
         && !(k1 == 1 && b1->reg && b1->reg->byte_08 == 1)) {
         s1 = 0;
         if (!WalkAddSub(b1->sym->value, &s1, &off1))
@@ -91,7 +107,7 @@ int __fastcall IndirCompleteOverlap(Tuple *t1, Tuple *t2)
 
     Tuple *b2 = t2->src;
     unsigned char k2 = b2->kind;
-    if (((1 << k2) & 6) && b2->sym->value) {
+    if (RegisterMask(k2) && b2->sym->value) {
         if (!WalkAddSub(b2->sym->value, &s2, &off2))
             return 0;
     } else {
@@ -101,8 +117,8 @@ int __fastcall IndirCompleteOverlap(Tuple *t1, Tuple *t2)
     if (!(s2->flags_9 & 8))
         return 0;
 
-    unsigned int sz1 = (unsigned short)t1->type.bits & 0xfff;
-    unsigned int sz2 = (unsigned short)t2->type.bits & 0xfff;
+    unsigned int sz1 = SizeOf(t1);
+    unsigned int sz2 = SizeOf(t2);
     if (off1 > off2 || off1 + (long)sz1 < off2 + (long)sz2)
         return 0;
     return 1;

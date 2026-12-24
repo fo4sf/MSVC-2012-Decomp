@@ -95,11 +95,18 @@ void InsertGlobalDummyDefs(tagFUNC *func)
             kills = Read_summary(fe)->info.get_ipKilledGlobs();
 
         for (GlobalNode *g = tls_0.globals; g; g = g->next) {
-tagSYM *sym = g->sym; tagSYMBOL *global = sym->fe;
- if (kills) { if (!SsrTreeFindSymInTree(kills, global)) {
-   if (!refs || SsrTreeFindSymInTree(refs, global)) CreateDummyGlobalRef(g->sym, t);
-   continue; } sym = g->sym; }
- CreateDummyGlobalRef(sym, t); CreateDummyGlobalDef(g->sym, t);
+            tagSYM *sym = g->sym;
+            tagSYMBOL *global = sym->fe;
+            if (kills) {
+                if (!SsrTreeFindSymInTree(kills, global)) {
+                    if (!refs || SsrTreeFindSymInTree(refs, global))
+                        CreateDummyGlobalRef(g->sym, t);
+                    continue;
+                }
+                sym = g->sym;
+            }
+            CreateDummyGlobalRef(sym, t);
+            CreateDummyGlobalDef(g->sym, t);
         }
     }
 }

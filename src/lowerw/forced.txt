@@ -45,6 +45,7 @@ lowerw/remaining2.cpp  ?WvmCanonLiveness@@YIXPAUtagFUNC@@PAUtagBV@@@Z  101f2390 
 lowerw/expr.cpp  ?WvmChangeIntrinToCall@@YIPAVTuple@@PAV1@E@Z  101f2760  conv ?MakeCodeAddr@Tuple@@SIPAV1@KPAUtagSYMBOL@@@Z align; frame align pad
 lowerw/remaining2.cpp  ?WvmChangeToInterlocked@@YIPAVTuple@@PAV1@PBGHW4CorElementType@@@Z  101f27f0  conv ?MakeCodeAddr@Tuple@@SIPAV1@KPAUtagSYMBOL@@@Z align; frame align pad
 lowerw/remaining2.cpp  ?WvmChangeToSystemMath@@YIPAVTuple@@PAV1@PBGHHHPAD@Z  101f2930  conv ?MakeCodeAddr@Tuple@@SIPAV1@KPAUtagSYMBOL@@@Z align; frame align pad
+lowerw/byrefreturns.cpp  ?WvmCheckGeneratingInstruction@@YI?AW4STATETYPE@@PAVTuple@@H@Z  101f2a30  0,3,4,44,5,6,7,9,10,13,14,21,22,23,32,33,36,37,38,12,39,41,45,46,40,1,2,42,43~,31,19,24,20,15,16,25,26,27,11,17,28,29,34,35,30,18,8; lines docs/forced/101f2a30.txt
 lowerw/expr.cpp  ?WvmDeleteExpression@@YIXPAVTuple@@K@Z  101f2c50  0,1,5,6,7,8,9,10,2,3,4; conv ?Remove@Tuple@@SIXPAV1@H@Z dead=1; counts entry=1000 bi@1.0=0:0:0 fill; speed off
 lowerw/wvm.cpp  ?WvmEmitVerifiableByrefError@@YIXPBGH@Z  101f2cf0  frame align pad
 lowerw/remaining2.cpp  ?WvmGenerateRotate@@YIPAVTuple@@PAV1@00H@Z  101f2d10  conv ?Remove@Tuple@@SIXPAV1@H@Z dead=1; frame align on
@@ -55,6 +56,7 @@ lowerw/remaining2.cpp  ?WvmLoGetFuncDescrSym@@YIPAUtagSYMBOL@@PAU1@E@Z  101f3270
 lowerw/remaining2.cpp  ?WvmLoOvCheck@@YIXPAUtagFUNC@@PAVTuple@@@Z  101f3320  frame align pad
 lowerw/remaining2.cpp  ?WvmLoPopState@@YIXPAUtagFUNC@@PAVTuple@@@Z  101f3430  frame align pad; conv ?WvmLoMoveOpcode@@YIXPAUtagFUNC@@PAVTuple@@@Z dead=0
 lowerw/question.cpp  ?WvmLoQuestion@@YIXPAUtagFUNC@@PAVTuple@@@Z  101f3590  frame align pad; cse L11#2 off; reg s414 eax; reg s395 esi; reg _cond$1#1 ecx
+lowerw/lower.cpp  ?WvmLoSwitch@@YIXPAUtagFUNC@@PAVTuple@@E@Z  101f3880  0,1,2,4,3,5,6,7,8,9,10,11,12,13,14; frame align on; shrinkwrap off; speed off; reg _c$1 ecx; counts entry=0 bi@17.0=0:0:0 fill
 lowerw/remaining2.cpp  ?WvmLowerSrcIndir@@YIXPAVTuple@@0H@Z  101f3a30  frame align on
 lowerw/switch.cpp  ?WvmLowerSrcToTmp@@YIXPAVTuple@@0@Z  101f3b10  frame align pad; cse L11#1 off; cse L11#2 off
 lowerw/remaining2.cpp  ?WvmLowerSymToTmp@@YIXPAVTuple@@PAUtagSYM@@@Z  101f3c10  frame align on
@@ -62,3 +64,4 @@ lowerw/wvmmatchfieldtype.cpp  ?WvmMatchFieldType@@YIHPAUtagSYMBOL@@0@Z  101f3cd0
 lowerw/byrefreturns.cpp  ?WvmProcessFindDef@@YI?AW4STATETYPE@@PAVTuple@@H@Z  101f3d80  conv ?Remove@Tuple@@SIXPAV1@H@Z dead=1; frame align pad; spill k0x5c8; reg k0x1 ebx; reg t365 ecx
 lowerw/transform.cpp  ?WvmPromoteStructTemp@@YIXPAVTuple@@PAUtagCORSIG@@@Z  101f3f00  conv ?IMetaCreateUniqStruct@@YIXPAUtagCILMETASCOPE@@PAUtagCORSIG@@HI@Z dead=2; reg _symbol$1 edi
 lowerw/replaceintrinsic.cpp  ?WvmReplaceIntrinsic@@YIXPAVTuple@@0@Z  101f3f90  0,1,2,3,5,4,6,7,8
+lowerw/byrefreturns.cpp  ?WvmStackAllocByRefReturnValues@@YIXPAUtagFUNC@@@Z  101f3ff0  conv ?FgBuildFlowGraphMinimal@@YIXPAUtagFUNC@@_N@Z dead=1; reg _func$1#1 esi

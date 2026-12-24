@@ -1,3 +1,2 @@
 # whole bodies, not byte-exact: va  state  note   (tools/manifests.py)
-10137dd0  open  96%
 10138100  open  90% frame: 0x2c instead of 0x30, the loop has two solver-list comparisons and reloads ecx for SetLast

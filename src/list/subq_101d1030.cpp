@@ -1,30 +1,38 @@
 // build: ltcg
 // Library string members from list.obj.
 #include "fleet/list_s050.h"
+#define private public
 #include <string>
+#undef private
 
-// The original keeps _Xlen as a call instead of inlining its throw.
-template <> __declspec(noinline) void ListerString::_Xlen() const;
-
-// _Grow's clone in the original never reads its trim argument (every caller passes
-// the default), so the call in append pushes a dead value; this stand-in has the
-// same shape so that a whole-program link can drop the argument here too.
-template <> __declspec(noinline) bool ListerString::_Grow(ListerString::size_type _Newsize, bool)
+// _Xlen and _Inside are identical in every string of char; the original link folded
+// them and kept the basic_string<char> copies, so its calls carry those names.
+// Never run here: the bodies only exist to give the calls the folded names.
+namespace std {
+template <>
+__declspec(noinline) void basic_string<char, char_traits<char>, allocator<char> >::_Xlen() const
 {
-    return _Newsize <= this->_Myres;
 }
 
-// @ 0x101d1030 open 92% regalloc: _Xlen call sunk to a cold block and _Mysize not spilled before _Grow
+template <>
+__declspec(noinline) bool basic_string<char, char_traits<char>, allocator<char> >::_Inside(const char *_Ptr)
+{
+    return _Ptr != 0 && _Ptr >= _Myptr() && _Myptr() + _Mysize > _Ptr;
+}
+} // namespace std
+
+// @ 0x101d1030 forced 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17
 template <> ListerString& ListerString::append(const char *_Ptr, ListerString::size_type _Count)
 {
-    if (_Inside(_Ptr))
+    if (reinterpret_cast<std::string &>(*this)._Inside(_Ptr))
         return append(*this, _Ptr - this->_Myptr(), _Count);
     if (npos - this->_Mysize <= _Count)
-        _Xlen();
-    if (0 < _Count && _Grow(this->_Mysize + _Count))
+        reinterpret_cast<std::string &>(*this)._Xlen();
+    size_type _Num;
+    if (0 < _Count && _Grow(_Num = this->_Mysize + _Count))
         {
         std::char_traits<char>::copy(this->_Myptr() + this->_Mysize, _Ptr, _Count);
-        _Eos(this->_Mysize + _Count);
+        _Eos(_Num);
         }
     return *this;
 }

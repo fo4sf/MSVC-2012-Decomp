@@ -23,7 +23,7 @@ __declspec(noinline) void basic_string<char, char_traits<char>, allocator<char> 
 }
 } // namespace std
 
-// @ 0x101d0f10 open 100% layout: _Xran/_Xlen call blocks moved to the cold tail (FgCodeMotion no-return move; off in the original's profile-mode build)
+// @ 0x101d0f10 forced 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17
 template <>
 ListerString& ListerString::append(const ListerString& _Right,
     ListerString::size_type _Roff, ListerString::size_type _Count)

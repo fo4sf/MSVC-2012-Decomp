@@ -48,9 +48,10 @@ static __forceinline int HshRegOrUnaliasedSym(tagSYM *sym)
 
 static __forceinline int HshAliasedSym(Tuple *t)
 {
-    unsigned bucket = t->sym->base->number % 0xd3;
+    unsigned bucket = (*(tagSYM *volatile *)&t->sym)->base->number % 0xd3;     // volatile: the loop reads it again
     for (HshEntry *e = tls_1148c[bucket]; e; e = e->next) {
-        if (e->tuple->kind == 2 && t->sym->number == e->tuple->sym->number && t->sym->kind == e->tuple->sym->kind)
+        tagSYM *sym = t->sym;
+        if (e->tuple->kind == 2 && sym->number == e->tuple->sym->number && sym->kind == e->tuple->sym->kind)
             return e->value;
     }
     HshEntry *e = (HshEntry *)getmem(MEMPOOL_17, sizeof(HshEntry));
@@ -62,13 +63,23 @@ static __forceinline int HshAliasedSym(Tuple *t)
     return tls_1149c;
 }
 
-// @ 0x1005d820 open 81%
+// UnaliasedScalarSym with the kind the caller has read.
+static __forceinline tagSYM *UnaliasedScalarSymOfKind(unsigned char kind, Tuple *t)
+{
+    if (kind == 2)
+        return t->sym;
+    if (kind == 1 && t->reg && t->reg->kind == 2 && GrgIsDummyGlobreg(t->reg))
+        return t->sym;
+    return t->reg ? t->reg : t->sym;
+}
+
+// @ 0x1005d820 open 82% regalloc: same blocks and calls; with registers forced two choices are left: the scaled bucket in ecx (ours adds edx*4 at the first use) and the thread block spilled in the second loop so that ebx holds the symbol
 int SsaOptHshLeaf(Tuple *t)
 {
     int value;
     unsigned char kind = t->kind;
     if (IsUnaliasedKind(t->kind, t))
-        value = HshRegOrUnaliasedSym(UnaliasedScalarSym(t));
+        value = HshRegOrUnaliasedSym(UnaliasedScalarSymOfKind(kind, t));
     else if (kind == 2)
         value = HshAliasedSym(t);
     else if ((1 << kind) & 0x18)
@@ -76,9 +87,9 @@ int SsaOptHshLeaf(Tuple *t)
     else if (kind == 6)
         value = SsaOptHshIndir(t);
     else if (kind == 5)
-        value = SsaOptHshConst(t);
-    else
         value = SsaOptHshEa(t);
+    else
+        value = SsaOptHshConst(t);
     if (value >= tls_11498)
         SsaIncreaseCurrentVarLimit();
     return value;

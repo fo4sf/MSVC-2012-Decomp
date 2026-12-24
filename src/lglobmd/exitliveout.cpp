@@ -22,7 +22,7 @@ extern __declspec(thread) ExitState tls_0;
 extern const unsigned long RegAttrib[];
 tagSYM *MscGetCorrespondingXMMRegister(tagSYM *, int);
 
-// @ 0x10079cd0 open 90% frame: 16 local bytes instead of 12 and different placement of the register append paths
+// @ 0x10079cd0 forced 0,1,3,4,5,9,10,12,13,14,18,19,20,22,6,8,7,11,2,15,17,16,21; reg t600 ecx; prio t594 first; reg t594 ecx; reg t593 eax
 void LmdInsertExitLiveOut(Tuple *exit)
 {
     unsigned result = tls_0.resultReg;

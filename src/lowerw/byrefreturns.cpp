@@ -257,7 +257,16 @@ STATETYPE WvmProcessFindDef(Tuple *t, int report)
     return state;
 }
 
-// @ 0x101f2a30 open 81% other: the original keeps the outer loop's `again` flag in memory and tests it; ours turns every assignment into a jump
+// The nearest instruction or block tuple at t or before it.
+static __forceinline Tuple *InstrOrBlockBefore(Tuple *t)
+{
+    for (; t; t = t->prev)
+        if ((t->flags & TUPLE_IS_INSTR) || t->kind == KIND_BLOCK)
+            break;
+    return t;
+}
+
+// @ 0x101f2a30 forced 0,3,4,44,5,6,7,9,10,13,14,21,22,23,32,33,36,37,38,12,39,41,45,46,40,1,2,42,43~,31,19,24,20,15,16,25,26,27,11,17,28,29,34,35,30,18,8; lines docs/forced/101f2a30.txt
 STATETYPE WvmCheckGeneratingInstruction(Tuple *t, int report)
 {
     STATETYPE state;
@@ -280,9 +289,7 @@ STATETYPE WvmCheckGeneratingInstruction(Tuple *t, int report)
             break;
         case 0x670:
             again = 1;
-            t = t->prev;
-            while (t && !(t->flags & TUPLE_IS_INSTR) && t->kind != KIND_BLOCK)
-                t = t->prev;
+            t = InstrOrBlockBefore(t->prev);
             if (!t || !(t->flags & TUPLE_IS_INSTR)) {
                 WvmEmitVerifiableByrefError(__NMSG_TEXT(0xef), report);
                 return ST_BAD;
@@ -340,7 +347,7 @@ __declspec(noinline) int TCFinClause()
     return tls_0.clauses != 0;
 }
 
-// @ 0x101f3ff0 open 97% other: c2force makes every instruction and both switch tables equal (conv ?FgBuildFlowGraphMinimal@@YIXPAUtagFUNC@@_N@Z dead=1; reg _func$1#1 esi), but the check cuts an ltcg function at its $LN table labels, so it cannot prove it
+// @ 0x101f3ff0 forced conv ?FgBuildFlowGraphMinimal@@YIXPAUtagFUNC@@_N@Z dead=1; reg _func$1#1 esi
 void WvmStackAllocByRefReturnValues(tagFUNC *func)
 {
     FgBuildFlowGraphMinimal(func, false);

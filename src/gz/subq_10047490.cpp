@@ -1,184 +1,198 @@
-// @ 0x10047490 open 66% regalloc: the original keeps f in esi and last in a frame slot while ours swaps esi/edi and re-promotes values; the TLS block is read once into ecx there. The descriptor/init record machinery (newnametabwithname, new_init, put_init, InitCreateSymbolicSubrec) is reconstructed from the listing only, several fields are guesses.
-// gz.obj: emit the frame-descriptor table of a function before its exit tuple.
-#include "tuple.h"
+// build: ltcg
+// gz.obj: emit the frame-descriptor table of a function (its variables for the run-time stack checks) before the
+// function's exit tuple.
+struct tagSYM;
+struct tagSYMBOL;
+struct tagSYMTAB { int field_0; };
+extern "C" unsigned __cdecl strlen(const char *);
+#pragma intrinsic(strlen)
+extern "C" __declspec(dllimport) int __cdecl sprintf_s(char *, unsigned, const char *, ...);
+
+enum tagMEMPOOL { POOL_FUNCTION, POOL_MODULE = 4 };
+enum INIT_TYPE { INIT_HEAD, INIT_INTEGER, INIT_SYMBOLIC };
+enum PutSymFlags { PUT_NONE };
+
+class ValidateNoWorkerWrite;
+template<class T, class V> class AccessControlled {
+public:
+    T value;
+    __forceinline operator T() const { return value; }
+};
+class SymbolEmission {
+public:
+    static AccessControlled<bool, ValidateNoWorkerWrite> DeferSymbolEmission;
+    static void AssociateInitSymbol(tagSYMBOL *);
+};
 
 struct tagSYMBOL {
-    char field_0[4];
-    char *name;                 // 0x04
-    char field_8[0x20];
-    unsigned long index;        // 0x28
-    char field_2c[0xa];
-    unsigned char field_36;     // 0x36
+    int field_0;
+    char *name;                                     // 0x04
+    int field_8;
+    int field_c;                                    // 0x0c
+    char field_10[0x18 - 0x10];
+    int frameOffset;                                // 0x18
+    int size;                                       // 0x1c
+    char field_20[0x28 - 0x20];
+    int index;                                      // 0x28
+    char field_2c[0x36 - 0x2c];
+    unsigned char field_36_low : 5;                 // 0x36
+    unsigned char isEmitted : 1;
+    unsigned char field_36_high : 2;
+};
+struct tagSYM {
+    int field_0;
+    tagSYMBOL *symbol;                              // 0x04
+};
+class Tuple {
+public:
+    char field_0[0x24];
+    tagSYM *sym;                                    // 0x24
 };
 
 struct RTCFRAMEDESC {
-    tagSYMBOL *ssr;             // 0x00
-    Tuple *label;               // 0x04
-    int isAlloca;               // 0x08
-    RTCFRAMEDESC *next;         // 0x0c
+    tagSYMBOL *symbol;                              // 0x00
+    Tuple *name;                                    // 0x04
+    int isUsed;                                     // 0x08
+    RTCFRAMEDESC *next;                             // 0x0c
 };
-
-struct tagBV;
 
 struct tagFUNC {
-    tagSYMBOL *symbol;          // 0x00
-    char field_4[0x70];
-    int field_74;               // 0x74
-    char field_78[0x2c];
-    int field_a4;               // 0xa4
-    char field_a8[0x3c];
-    unsigned field_e4;          // 0xe4
-    unsigned field_e8;          // 0xe8
-    char field_ec[0xf618];
-    int field_f704;             // 0xf704
+    tagSYMBOL *symbol;                              // 0x00
+    char field_4[0x74 - 4];
+    int field_74;                                   // 0x74
+    char field_78[0xa4 - 0x78];
+    int localsOffset;                               // 0xa4
+    char field_a8[0xe4 - 0xa8];
+    unsigned flags;                                 // 0xe4
+    unsigned flags2;                                // 0xe8
 };
 
-struct InitRecord {
-    char field_0[4];
-    InitRecord *field_4;        // 0x04
-    int field_8;                // 0x08
-    unsigned short field_c;     // 0x0c
-    int field_e;                // 0x0e
-    int field_10;               // 0x10
-    int field_12;               // 0x12
-    char field_16[4];
-    unsigned char field_1a;     // 0x1a
+#pragma pack(push, 1)
+struct initil {
+    int field_0;
+    initil *next;                                   // 0x04
+    int kind;                                       // 0x08
+    unsigned short size;                            // 0x0c
+    union {
+        __int64 value;                              // 0x0e
+        struct { char field_e[2]; int symbolIndex; };   // 0x10
+    };
+    int field_16;
+    int isInteger;                                  // 0x1a
 };
+#pragma pack(pop)
 
-extern __declspec(thread) RTCFRAMEDESC *tls_e0c4;
-extern __declspec(thread) tagBV *tls_e0ac;
-extern __declspec(thread) int tls_e0ec;
-extern __declspec(thread) int tls_113f4;
+struct ThreadState {
+    char field_0[0xe0c4];
+    RTCFRAMEDESC *frameDescriptors;                 // 0xe0c4
+    char field_e0c8[0xe0ec - 0xe0c8];
+    int checkAlloca;                                // 0xe0ec
+    char field_e0f0[0xf704 - 0xe0f0];
+    tagSYMTAB *symtab;                              // 0xf704
+    char field_f708[0x113f4 - 0xf708];
+    int field_113f4;                                // 0x113f4
+};
+__declspec(thread) ThreadState tls_0;
 
-extern unsigned char DeferSymbolEmission;
-extern tagSYMBOL *Symtab0;
-extern char *g_100167d8;
-extern char *g_10016854;
-extern char *g_10016860;
+extern tagSYMTAB Symtab0;
+char *getmem(unsigned, unsigned);
+tagSYMBOL *newnametabwithname(char *, tagSYMTAB *, unsigned, long, unsigned short, tagMEMPOOL, int, unsigned long,
+                              unsigned char, int, int);
+void SsrSegmap(tagSYMBOL *, int);
+initil *new_init(INIT_TYPE);
+initil *put_init(initil *, tagSYMBOL *);
+initil **InitCreateSymbolicSubrec(initil **, tagSYMBOL *, long, char, INIT_TYPE);
+int to_be_emitted(tagSYMBOL *, int);
+tagSYMBOL *putsym(tagSYMTAB *, tagSYMBOL *, PutSymFlags);
+long MdmGetRBPLocalOffset(tagFUNC *, long);
+Tuple *RtcMDCheckStackVars(tagFUNC *, Tuple *, tagSYMBOL *);
 
-char *getmem(unsigned pool, unsigned size);
-int sprintf_s(char *buf, unsigned size, const char *fmt, ...);
-void *newnametabwithname(int, tagSYMBOL *, int, int, int, int, int, int, int, int, int);
-tagSYMBOL *SsrSegmap(tagSYMBOL *, int);
-void AssociateInitSymbol(tagSYMBOL *);
-InitRecord *new_init(int);
-void put_init(InitRecord *, void *);
-void *InitCreateSymbolicSubrec(tagSYMBOL *, void *, int, int);
-void to_be_emitted(tagSYMBOL *, int);
-tagSYMBOL *putsym(tagSYMBOL *, tagSYMBOL *);
-void RtcMDCheckStackVars(tagFUNC *, tagSYMBOL *);
-int MdmGetRBPLocalOffset();
-
-static char *NameLength(const char *name, unsigned extra)
+static __forceinline tagSYMTAB *EmissionSymtab()
 {
-    const char *end = name + 1;
-    while (*name++)
-        ;
-    return (char *)(name - end + extra);
+    return SymbolEmission::DeferSymbolEmission ? &Symtab0 : tls_0.symtab;
 }
 
-Tuple *__fastcall RtcEmitFrameDescriptor(tagFUNC *f, Tuple *last)
+static __forceinline tagSYMBOL *MakeTable(long size)
 {
+    bool deferred = SymbolEmission::DeferSymbolEmission;
+    tagMEMPOOL pool = deferred ? POOL_MODULE : POOL_FUNCTION;
+    return newnametabwithname(0, deferred ? &Symtab0 : tls_0.symtab, 6, size, 4, pool, 4, 0x80, 0, 0, 0);
+}
+
+// Appends an integer of 4 bytes to the initialiser, and returns where the next part goes.
+static __forceinline initil **AddInteger(initil **link, __int64 value)
+{
+    *link = new_init(INIT_INTEGER);
+    (*link)->isInteger = 1;
+    (*link)->size = 4;
+    (*link)->kind = 2;
+    (*link)->value = value;
+    return &(*link)->next;
+}
+
+// @ 0x10047490 forced 0,1,36,2,5,6,7,8,11,14,15,16,18,19,20,21,22,23,24,25,27,29,30,31,32,34,35,3,4,9,10,33/12,13,17,26,28; frame align on; conv ?MdmGetRBPLocalOffset@@YIJPAUtagFUNC@@J@Z dead=0,1
+Tuple *RtcEmitFrameDescriptor(tagFUNC *func, Tuple *last)
+{
+    if (func->flags & 0x80000)
+        return last;
     int count = 0;
-
-    if (f->field_e4 & 0x80000)
+    RTCFRAMEDESC *desc;
+    if (tls_0.frameDescriptors == 0 && tls_0.checkAlloca == 0)
         return last;
-    RTCFRAMEDESC *d = tls_e0c4;
-    for (; d; d = d->next)
-        if (d->isAlloca)
+    for (desc = tls_0.frameDescriptors; desc != 0; desc = desc->next) {
+        if (desc->isUsed)
             count++;
-    if (count == 0 && tls_e0ec == 0)
+    }
+    if (count == 0 && tls_0.checkAlloca == 0)
         return last;
-    void *nametab;
-    if (f->field_e8 & 0x4000000) {
-        if (f->field_74 != tls_113f4 + 0x258)
-            MdmGetRBPLocalOffset();
-        nametab = (void *)f->field_f704;
-    } else {
-        nametab = (void *)f->field_f704;
-    }
+    tagSYMBOL *symbol = 0;
+    if (count != 0) {
+        long offset;
+        if ((func->flags2 & 0x4000000) && func->field_74 == tls_0.field_113f4 + 0x258)
+            offset = MdmGetRBPLocalOffset(func, 0);
+        else
+            offset = func->localsOffset;
 
-    tagSYMBOL *sect = (tagSYMBOL *)last;
-    int align = DeferSymbolEmission ? 4 : 0;
+        tagSYMBOL *table = MakeTable(count << 6);
+        unsigned length = strlen(func->symbol->name) + sizeof("$rtcVarDesc");
+        char *name = getmem(4, length);
+        sprintf_s(name, length, "%s%s", func->symbol->name, "$rtcVarDesc");
+        table->name = name;
+        table->field_c = 0;
+        SsrSegmap(table, 0);
+        SymbolEmission::AssociateInitSymbol(table);
+        initil *init = new_init(INIT_HEAD);
+        init->symbolIndex = table->index;
+        initil **link = &init->next;
+        for (desc = tls_0.frameDescriptors; desc != 0; desc = desc->next) {
+            if (desc->isUsed) {
+                unsigned long variableOffset = desc->symbol->frameOffset;
+                unsigned long size = desc->symbol->size;
+                link = AddInteger(link, (unsigned long)(offset + variableOffset));
+                link = AddInteger(link, size);
+                link = InitCreateSymbolicSubrec(link, desc->name->sym->symbol, 0, 8, INIT_SYMBOLIC);
+            }
+        }
+        put_init(init, table);
+        to_be_emitted(table, table->isEmitted);
+        tagSYMBOL *variables = putsym(EmissionSymtab(), table, PUT_NONE);
 
-    // Name of the frame descriptor section.
-    if (DeferSymbolEmission) {
-        nametab = newnametabwithname(0, Symtab0, 6, count << 6, 4, align, 4, 0x80, 0, 0, 0);
-    } else {
-        nametab = (void *)f->field_f704;
+        table = MakeTable(0x10);
+        length = strlen(func->symbol->name) + sizeof("$rtcFrameData");
+        name = getmem(4, length);
+        sprintf_s(name, length, "%s%s", func->symbol->name, "$rtcFrameData");
+        table->name = name;
+        table->field_c = 0;
+        SsrSegmap(table, 0);
+        SymbolEmission::AssociateInitSymbol(table);
+        init = new_init(INIT_HEAD);
+        init->symbolIndex = table->index;
+        link = AddInteger(&init->next, count);
+        link = AddInteger(link, 0);
+        InitCreateSymbolicSubrec(link, variables, 0, 8, INIT_SYMBOLIC);
+        put_init(init, table);
+        to_be_emitted(table, table->isEmitted);
+        symbol = putsym(EmissionSymtab(), table, PUT_NONE);
     }
-    unsigned len = (unsigned)NameLength(f->symbol->name, 0xc);
-    char *buf = getmem(4, len);
-    sprintf_s(buf, len, g_100167d8, f->symbol->name, g_10016854);
-    sect->name = buf;
-    sect->field_0[0xc] = 0;
-    SsrSegmap(sect, 0);
-    AssociateInitSymbol(sect);
-    InitRecord *init = new_init(0);
-    init->field_10 = sect->index;
-    InitRecord **slot = &init->field_4;
-
-    for (d = tls_e0c4; d; d = d->next) {
-        if (d->isAlloca == 0)
-            continue;
-        tagSYMBOL *ssr = d->ssr;
-        int off = ssr->index;
-        int size = ssr->field_0[0];      // guess: descriptor size
-        InitRecord *r = new_init(1);
-        *slot = r;
-        r->field_1a = 1;
-        r->field_c = 4;
-        r->field_8 = 2;
-        r->field_e = (int)slot + off;
-        r->field_12 = 0;
-        InitRecord *r2 = new_init(1);
-        r->field_4 = r2;                 // guess
-        r2->field_1a = 1;
-        r2->field_c = 4;
-        r2->field_8 = 2;
-        r2->field_e = (int)slot;
-        r2->field_12 = 0;
-        InitCreateSymbolicSubrec(ssr, (void *)slot, 8, 0);
-        slot = &r2->field_4;              // guess
-    }
-
-    put_init(init, nametab);
-    to_be_emitted(sect, (sect->field_36 >> 5) & 1);
-    tagSYMBOL *sym = putsym(Symtab0, sect);
-    if (DeferSymbolEmission) {
-        nametab = newnametabwithname(0, Symtab0, 6, 0x10, 4, align, 4, 0x80, 0, 0, 0);
-    } else {
-        nametab = (void *)f->field_f704;
-    }
-    len = (unsigned)NameLength(f->symbol->name, 0xe);
-    buf = getmem(4, len);
-    sprintf_s(buf, len, g_100167d8, f->symbol->name, g_10016860);
-    sect->name = buf;
-    sect->field_0[0xc] = 0;
-    SsrSegmap(sect, 0);
-    AssociateInitSymbol(sect);
-    init = new_init(0);
-    init->field_10 = sect->index;
-    InitRecord *r = new_init(1);
-    init->field_4 = r;
-    r->field_1a = 1;
-    r->field_c = 4;
-    r->field_8 = 2;
-    r->field_e = count;
-    r->field_12 = 0;
-    InitRecord *r2 = new_init(1);
-    r->field_4 = r2;
-    r2->field_1a = 1;
-    r2->field_c = 4;
-    r2->field_8 = 2;
-    r2->field_e = 0;
-    r2->field_12 = 0;
-    InitCreateSymbolicSubrec(sect, last, 8, 0);
-    put_init(init, nametab);
-    to_be_emitted(sect, (sect->field_36 >> 5) & 1);
-    if (DeferSymbolEmission) {
-        sym = putsym(Symtab0, sect);
-    }
-    RtcMDCheckStackVars(f, sym);
-    return last;
+    return RtcMDCheckStackVars(func, last, symbol);
 }

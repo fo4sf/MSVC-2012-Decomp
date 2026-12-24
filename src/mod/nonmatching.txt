@@ -1,7 +1,7 @@
 # whole bodies, not byte-exact: va  state  note   (tools/manifests.py)
 100f4470  open  78% frame: the original aligns the frame (and esp,-8; push ecx) - an LTCG-owned choice - and
 100fdad0  open  75%
-10116170  open  63%
+10116170  open  82% regalloc: byte-exact but for the constant 1, which the original keeps in ecx for the tests of a function symbol and loads again for the other path. With counts and frame align on, reg of the kind (ebx, edi), the last edx dropped (conv dead=1) and the layout forced, only its 5 uses differ; no prio, reg or unspill line for k1 gives the ecx range
 10117a00  open  1%
 10118420  open  82% frame: needs the 4-byte alignment padding and the entry saves; the original profile puts the lock owner check and the resolved-key release in the cold area
 10120580  open  66% other: the source structure is not recovered; the original keeps b in ebx, spills this to [ebp-4] and extracts the type bits with shifts where this version compares masks

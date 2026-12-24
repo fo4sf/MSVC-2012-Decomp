@@ -1,14 +1,9 @@
 # whole bodies, not byte-exact: va  state  note   (tools/manifests.py)
 1011b3f0  open  25%
 101cddb0  open  88% regalloc: 350/353 bytes; the remaining call targets are ICF-folded aliases (less<unsigned int> for less<tagMOD*>)
-101cdfe0  open  90% regalloc: stack slots and registers differ (this at -8 vs -4, _Where not joined with the dead _Val slot, _Addleft in dl vs al)
-101ce110  open  65% inline: c2 inlines the pair constructors
-101ce260  open  78% inline: pair ctor and insert<_Valty> inlined; original STL revision differs
-101ce2f0  open  73% inline: the original's mix (lower_bound/end/_Key/_Getcomp inlined, ==/less/insert/_Tidy kept as calls) matches no /Ob setting; /Ob0 keeps the calls but misses the inlined ones
+101ce2f0  open  77% frame: with the pair constructor and insert kept as calls (inline no), their unread arguments dropped (conv dead: pair 3, less 0, _Tree_alloc 1) only `sub esp, 0x1c` differs from 0x18: 4 bytes of padding below the locals; frame align pad puts them above
 101cef70  open  -
 101cf3f0  open  -
 101cfb10  open  -
 101d0130  open  -
 101d0610  open  -
-101d0f10  open  100% layout: _Xran/_Xlen call blocks moved to the cold tail (FgCodeMotion no-return move; off in the original's profile-mode build)
-101d1030  open  92% regalloc: _Xlen call sunk to a cold block and _Mysize not spilled before _Grow

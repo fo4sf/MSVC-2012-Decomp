@@ -1,5 +1,5 @@
 // build: ltcg /D_HAS_EXCEPTIONS=0
-// @ 0x101cdfe0 open 90% regalloc: stack slots and registers differ (this at -8 vs -4, _Where not joined with the dead _Val slot, _Addleft in dl vs al)
+// @ 0x101cdfe0 exact
 // std::_Tree<std::_Tset_traits<LISTER_BUFFER *, LISTER_BUFFER::ListBufferSorter,
 //     UTCPoolAllocator<8, LISTER_BUFFER *>, false> >::_Insert_nohint from list.obj.
 #include "fleet/list_s050.h"
@@ -10,12 +10,22 @@ typedef std::set<LISTER_BUFFER *, LISTER_BUFFER::ListBufferSorter,
     UTCPoolAllocator<8, LISTER_BUFFER *> > ListerSet;
 typedef std::_Tree_val<std::_Tree_simple_types<LISTER_BUFFER *> > ListerVal;
 
+// The body as in list.cpp: the link sees that it never reads the functor and that it calls on.
+__declspec(noinline) bool LISTER_BUFFER::ListBufferSorter::operator()(LISTER_BUFFER *a, LISTER_BUFFER *b) const
+{
+    tagSYMBOL *sb = b->symbol;
+    tagSYMBOL *sa = a->symbol;
+    return SymbolEmission::call(sa, sb) > 0;
+}
+
 // The original keeps the iterator comparison as a call.
 namespace std {
 
-template<>
-bool _Tree_const_iterator<ListerVal>::operator==(
-    const _Tree_const_iterator<ListerVal> &_Right) const;
+template <> __declspec(noinline) bool _Tree_const_iterator<ListerVal>::operator==(
+    const _Tree_const_iterator<ListerVal> &_Right) const
+{
+    return this->_Ptr == _Right._Ptr;
+}
 
 }
 

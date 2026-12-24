@@ -2,12 +2,9 @@
 10046c80  open  84% regalloc: original spills more values and caches the TLS base differently
 1004e420  open  28% other: 2012-only question-building analysis; only the first half of the branch/label walk reconstructed, info fields mapped by offset
 100640c0  open  89% frame: ours has an ebp frame where the original uses none; block order differs around the volatilize branches
-10064dc0  open  79%
-1006d040  open  64% regalloc: original keeps sym in edi, flag in ebx, the scaled index in esi and the TLS block in edx; this build spills flag to [ebp-4] and reuses edi for the walk. volatile tls_113f4 reproduces the per-test reloads, but the walk block and the shared 0x80 constant still differ.
 10074bf0  open  68% other: opcode set of the decision tree transcribed from the compares; handler groups and return values guessed, profile block order and register homes differ
 10074e50  open  93% regalloc: the switch keeps the default result in esi instead of initializing eax after the byte test
 10085b30  open  72% regalloc: the original rematerializes the spIn bit at each of 6 uses (frame 0x1c); ours CSEs it (frame 0x10), plus profile block order
-100865c0  open  75% other: the TLS base load differs (fs:[0] vs fs:[0x2c]) and the second loop's bit test goes through tls_113f4[reg] with a +16 wrap this build doesn't reproduce; loop blocks also placed differently
 10093940  open  96% regalloc: the original copies the symbol-table pointer to ecx before loading blocks (2 bytes more) and schedules the pops at the end; the instructions are otherwise the same
 10096bd0  open  90% schedule: the thread-state load starts with tls_index where the original starts with fs:[0x2c], and 0x5bb is kept in ebx instead of staying an immediate; the profile's cold blocks are inline
 100974a0  open  83%
@@ -17,24 +14,21 @@
 100b5d80  open  65% layout: profile-split original; the 2012 register loop (1..0x9e, RegAttrib & 3 == 1, bit from tls_113f4 table) and the MscAddSWLocToList call shape are reconstructed from the disassembly, frame and block order differ
 100cc9a0  open  8% other: only the prologue's EquivType chain and the first symbol/equiv walk are reproduced; the bit extraction body (MakeReg/MakeTmpReg/MakeUnary/MakeBinary/LoMoveOpcode/Sbv* paths and the 672-byte cold area) is not
 100ccea0  open  86% regalloc: hot loop keeps cur/nxt/op on the stack; the original keeps them in edi/ebx/edx because its check blocks were profiled cold
-100ccf80  open  74%
 100f3270  open  60%
 100f4c20  open  65% frame: the original aligns the frame (and esp, -8 = frame align on) and spills the tls base and guard; the tail's TK_INDIR/TK_INTRINSIC/TK_DATAADDR object hunt is only approximated here, and the pending-initializer arg-list loop of the 2005 source is not reconstructed
 100f4f70  open  91%
 100f54c0  open  90% layout: the summary invalidation and the four tree updates are split between hot and cold blocks
+100f8ea0  open  62% schedule: with frame align pad+callee and the original block order forced, what is left is the early sete for flag398_15, one add esp and the registers of the last flags
 100fb1f0  open  68% frame: the original has the double-aligned frame (and esp,-8), a whole-program link decision; with the plain ebp frame the inlined lock code and register allocation differ too
 10101520  open  82% regalloc: the original keeps f in esi and the call-graph node in edi with the entry in stack slots, ours picks edi/ebx, and it sets up ecx for CanWriteRealValue where the original passes a dead one; the frame also lacks the 8-aligned cookie form.
-1011c5b0  open  79% frame: the original 8-aligns esp (frame align on); profile-driven register allocation (compare edx, left edi, right esi, tail ebx) cannot be forced on 17.00-x86.
 1012e490  open  78% frame: 8 bytes more stack, and the saved pointers and the 0x46/0x6f tests keep different registers
 10144aa0  open  74% other: 2012-only control flow reconstructed approximately; TLS access order, branch layout and some call shapes differ
-10153a30  open  71% other: the 2012 body is restructured against 2005 CgiCheckForLargeTypeCoverage (range-checked equiv chain, extra locals, profile block order)
+10153a30  open  90% regalloc: with counts, frame align pad, spill of the constants 0xfff and 0x10 and bit in ebx forced, base->size still stays in eax over the loop body, where the original has it in ecx and loads it again
 1016c410  open  93% regalloc: frame 0x1c, the dstArg/srcArg stack slots and the call-temp registers differ; instructions and calls match
-10179160  open  65% regalloc: hot scan loop reconstructed; the AVX/SSE cold decision path (Opcode_dope bit test, EquivType chain, warnings 0x2ef/0x2f0) is approximated because the original is a jump net
 10179940  open  0%
-10187c20  open  64%
 10189b30  open  65% regalloc: the body is reconstructed from the 2005 source plus the 2012 listing (thread-state fields 0xdca8..0xdd24 and 0x1073c/0x10740, PogoFlag/PogoMasterFlag/FPogoOverride/RTC_GZFlag/FWvmSafe, WvmMdInitEntry, PogoOverridePragStat, pragstat bit decode), reached with __readfsdword(0x2c); c2 keeps p and v in registers here where the original homes them in an ebp frame (push ecx; push ecx), and the profile's cold-block split is not reproduced
-1018d5f0  open  75% regalloc: sret/esi/edi assignment and block order differ from the profiled original (2005 source shape reproduced; TLS split matched with tls_8 + 8) 75%
-1018e100  open  75% regalloc: frame 0x1c vs 0x24 (the original spills nx, cur, the type and the unlink arg), this=i in ebx vs ecx and l in edi vs ebx, the loop is rotated here and the at[] clamp is an index instead of a walking pointer 75%
+1018d5f0  open  75% regalloc: the original saves edi late (after the test for 0x220, with pop edi before the return value) and keeps the returned object in esi; forced counts, tail merges and layout do not give that
+1018e100  open  91% schedule: byte-exact but for one block with counts, frame align pad, reg def$1 ecx, sswap src tmpType, two dead arguments (conv) and the layout forced: there the original loads def->src before *type, and this build after it (no order line reached it)
 1018ed30  open  72% regalloc: profile-moved cold blocks and register/spill assignment; the question/negation pattern, CmpLeafs/CmpInstrs checks and intrinsic paths are in place
 1019f8c0  open  69% regalloc: prologue scheduling and register homes differ; the three conversion variants and the tail block are not wired exactly. Profile-split block order
 101a2330  open  89% regalloc: t is kept in ebx across calls where the original reloads it into edx; the case-3 body is not moved out of line

@@ -67,6 +67,7 @@ imeta/eh_markers.cpp  ?IMetaBuildEHMarkers@@YIXGPAXPAIPAPAXH@Z  101ee530  reg t9
 imeta/member_queries.cpp  ?IMetaCanInlineSecurity@@YIHPAUtagCILMETASCOPE@@I0I@Z  101ee6e0  0,6,1,2,3,4,5,7
 imeta/imeta.cpp  ?IMetaCopyCorSigToScope@@YIPAUtagCORSIG@@PAUtagCILMETASCOPE@@0PAU1@H@Z  101ee810  frame align pad
 imeta/imetacopyelementtype.cpp  ?IMetaCopyElementType@@YIKPAUtagCILMETASCOPE@@0PBE1KPAKPAW4CorElementType@@@Z  101ee860  frame align pad; prio _signature$1 first
+imeta/copy_signatures.cpp  ?IMetaCopyMethodSig@@YIKPAUtagCILMETASCOPE@@0PBEPAPBEKPAK@Z  101ee8d0  frame align pad; reg _at$1 edi; reg _used$GSCopy$1 ebx; reg _sig$GSCopy$1 esi; reg _n$1 esi; reg _left$1 esi; prio _left$1 first; prio _n$1 first; order 0 10 < 8
 imeta/copy_signatures.cpp  ?IMetaCopySig@@YIKPAUtagCILMETASCOPE@@0PBEPAPBEKPAK@Z  101eeae0  frame align pad
 imeta/imeta.cpp  ?IMetaCopyTypeSig@@YIKPAUtagCILMETASCOPE@@0PBE1KPAK@Z  101ef050  frame align on
 imeta/imeta.cpp  ?IMetaEncodeCorsig@@YIXPAUtagCORSIGBUILDER@@PAUtagCORSIG@@@Z  101ef3d0  frame align pad

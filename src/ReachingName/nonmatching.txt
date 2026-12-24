@@ -1,4 +1,3 @@
 # whole bodies, not byte-exact: va  state  note   (tools/manifests.py)
-101e0c50  open  56%
 101e0ee0  open  97% layout: with `conv ?GetGenKillSet@ReachingNameAnalyzer@ReachingName@@IAEXPAUtagBV@@0PAVTuple@@@Z dead=0; reg _function$1 ecx; layout 0,1,2,31,3,4,...,30,32` size and instructions agree; left is which of the three edges that leave `entered` as it was gets the separate reload block (the original: the one of the equal symbols; ours: one of the two of the tuple kind), and t = t->next loaded before block. About 40 ways to write EnteredFunction and the ftail sites tried
 101e1930  open  96% frame: with shrinkwrap off only the frame size differs, 0x18 bytes with an unused lowest word in the original, 0x14 here

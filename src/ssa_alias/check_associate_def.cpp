@@ -22,7 +22,7 @@ static __forceinline bool Overlaps(tagSYM *a, tagSYM *b)
     return a == b || (a->offset < b->offset + b->size && b->offset < a->offset + a->size);
 }
 
-// @ 0x1005e290 open 85%
+// @ 0x1005e290 open 85% regalloc: same blocks; 0xfff is spilled, the offsets and ends of the two symbols sit in other registers and are added in the other order; register search with and without a guessed profile
 tagOPTRENAME *SsaOptCheckAssociateDef(tagOPTRENAME *ren, Tuple *leaf, Tuple *t, tagBLOCK *block, int hash)
 {
     tagSYM *sym = UnaliasedScalarSym(leaf);

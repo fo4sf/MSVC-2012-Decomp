@@ -11,7 +11,6 @@
 10086d00  open  85% regalloc: iv/ty swap stack slots and the zero register (esi vs edi), the retype mask is kept in a register here, and the profile orders the blocks differently
 10087f90  open  other: the nested walks, opcode tables and the twelve
 10088650  open  layout: the prefetch guards are profile-cold and moved to the far block in the original; the build
-100889c0  open  73% layout: the prologue register and TLS form differ, and the dispatch blocks are cold
 10088b90  open  86%
 10088d90  open  4%
 10089790  open  78% regalloc: the original keeps NoCodeGenPass in esi across the whole function and the source pointers in esi/edi; this build reloads it and merges the redundant kind-2 chains
@@ -31,8 +30,6 @@
 10172e90  open  other: the copy chain, SSA list walks and frame shape are
 10173320  open  other: the tuple-construction sequence and its cold blocks
 101735e0  open  42% other: the 2008-only body is a state machine over three tuples (35+ interleaved blocks) that could not be recovered from the listing; the entry block, kind/size dispatch and 64-bit term arithmetic follow the original, the term assignments per path do not
-101739c0  open  64%
-10173b10  open  92% layout: the loop duplicates the null test at entry instead of jumping to the latch; assert moves to the end and gains an int3
 101783d0  open  88%
 10184170  open  73% frame: the original aligns the frame (and esp,-8) and splits its cold blocks; ours is ebp-based with the hot path only
 1019b930  open  other: the SSA temporaries, Make* call sequence and cold

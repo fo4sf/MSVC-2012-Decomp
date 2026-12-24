@@ -64,13 +64,13 @@ static __forceinline int LeafMask(Tuple *t)
 // Takes a state-popping tuple out of the list and hands its states to the enclosing scope.
 static __forceinline void RemovePopState(Tuple *pop)
 {
-    __int64 state = Read_src(pop)->kind == 7 ? Read_src(pop)->value : pop->clause->state;
+    int state = (int)(Read_src(pop)->kind == 7 ? Read_src(pop)->value : pop->clause->state);
     Clause *clause = pop->clause;
     EhgUpdateEhState((int)state, clause->funclet->previousState, (_eh_info *)clause->funclet, pop);
     Tuple::Remove(pop, 0);
 }
 
-// @ 0x101a29b0 open 91% frame: the original keeps t at -0xc and the popped tuple at -8 across the calls, in a frame of 0x1c; this body spills only t and needs 0xc
+// @ 0x101a29b0 forced 0,1,2,3,4,9,10/5,6,7,8; speed off; frame align pad; conv ?Remove@Tuple@@SIXPAV1@H@Z dead=1; prio _next$1 first; reg _next$1 ebx; reg s320 edx
 void __fastcall GoptRewriteDeadPopState(Tuple *t)
 {
     if (!Read_src(t)->next)
@@ -79,9 +79,10 @@ void __fastcall GoptRewriteDeadPopState(Tuple *t)
     for (Tuple *s = Read_src(t)->next; s; s = next) {
         next = s->next;
         if (LeafMask(s) && Read_field_18(s->sym) && Read_field_18(s->sym)->opcode == 0x57a) {
-            RemovePopState(Read_field_18(s->sym));
+            Tuple *pop = Read_field_18(s->sym);
+            __assume(pop != 0);
+            RemovePopState(pop);
             Tuple::RemoveSrc(t, s);
-            return;
         }
     }
 }

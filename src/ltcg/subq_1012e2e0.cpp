@@ -1,74 +1,84 @@
-// @ 0x1012e2e0 open 76%
+// @ 0x1012e2e0 forced 0,1,2,4,6,7,8,20,21,22,23,24,25,26,3,5,9,10,11,12,13,14,15,17,18,19,16; frame align pad
 // build: /GS
-// ltcg.obj: CilWriteFlags - writes the .cil$fg section of the IL object: count the
-// argument classes, then emit each argument. Guided by the 2005 compiler's
-// CilWriteFlags (MSVC-2005-Decomp/c2/ltcg.c), mapped onto 17.00's helpers.
-#include <stdlib.h>
+// ltcg.obj: CilWriteFlags - writes the .cil$fg section of the IL object: the number of command line arguments that go
+// into it, then each of them. CilCheckFlag sorts them: 0 is written, 1 is written with the full path of the argument
+// after it, 2 is left out, and so are the two arguments of the rest.
 #include <string.h>
+#pragma intrinsic(strlen)
 
-int __fastcall newkey();
-void *__fastcall newseg(char *name, char *type, int key, int align, int flags);
-void __fastcall seginit(void *seg);
-void __fastcall coff_setsection(void *seg);
-int __fastcall CilCheckFlag(unsigned index, char **argv);
-void __cdecl CoffWriteLong(int value);
+unsigned long __fastcall newkey();
+#pragma pack(push, 1)
+struct tagSYMBOL {
+    char pad_0[0x43];
+    int field_43;
+};
+#pragma pack(pop)
+
+tagSYMBOL *__fastcall newseg(const char *name, char *type, unsigned long key, int align, int flags);
+tagSYMBOL *__fastcall seginit(tagSYMBOL *seg);
+void __fastcall coff_setsection(tagSYMBOL *seg);
+enum tagCILCHECK {
+    CILCHECK_WRITE,
+    CILCHECK_WRITE_PATH,
+    CILCHECK_SKIP,
+    CILCHECK_SKIP_TWO
+};
+tagCILCHECK __fastcall CilCheckFlag(unsigned index, char **argv);
+void __cdecl CoffWriteLong(unsigned long value);
 void __fastcall IfilePutNbytes(const char *data, unsigned size, int checksum);
 
-extern char *g_1001772c;    // 0x1001772c: "ILFILE"
-extern char *g_10017734;    // 0x10017734: ".cil$fg"
-extern "C" char *__cdecl _fullpath(char *absPath, const char *relPath, size_t maxLength);
+extern "C" __declspec(dllimport) char *__cdecl _fullpath(char *absPath, const char *relPath, size_t maxLength);
+
+static __forceinline void PutString(const char *s)
+{
+    IfilePutNbytes(s, strlen(s) + 1, 0);
+}
 
 void __fastcall CilWriteFlags(unsigned argc, char **argv)
 {
-    unsigned i;
-    int count;
-    char *seg;
-
-    seg = (char *)newseg(g_10017734, g_1001772c, newkey(), 4, 1);
+    unsigned long key = newkey();
+    tagSYMBOL *seg = newseg(".cil$fg", "ILFILE", key, 4, 1);
     seginit(seg);
-    *(unsigned *)(seg + 0x43) = 1;
+    seg->field_43 = 1;
     coff_setsection(seg);
 
-    count = 0;
-    for (i = 1; i < argc; ) {
-        int c = CilCheckFlag(i, argv);
-        if (c > 1) {
-            if (c == 2) { i += 2; continue; }
-            i += 1;
-            continue;
+    int count = 0;
+    for (unsigned i = 1; i < argc; ) {
+        tagCILCHECK c = CilCheckFlag(i, argv);
+        if (c <= CILCHECK_WRITE_PATH) {
+            count++;
+            i++;
+        } else if (c == CILCHECK_SKIP) {
+            i++;
+        } else {
+            i += 2;
         }
-        count++;
-        i++;
     }
     CoffWriteLong(count);
 
-    for (i = 1; i < argc; ) {
-        int c = CilCheckFlag(i, argv);
-        switch (c) {
-        case 0:
-            IfilePutNbytes(argv[i], (unsigned)strlen(argv[i]) + 1, 0);
+    for (unsigned i = 1; i < argc; ) {
+        switch (CilCheckFlag(i, argv)) {
+        case CILCHECK_WRITE:
+            PutString(argv[i]);
             i++;
             break;
-        case 1: {
-            char full[0x104];
-            char *p;
-            IfilePutNbytes(argv[i], (unsigned)strlen(argv[i]) + 1, 0);
+        case CILCHECK_WRITE_PATH:
+            PutString(argv[i]);
             i++;
-            if (i == argc)
-                break;
-            p = _fullpath(full, argv[i], 0x104);
-            if (p == 0)
-                p = argv[i];
-            IfilePutNbytes(p, (unsigned)strlen(p) + 1, 0);
+            if (i != argc) {
+                char full[0x104];
+                char *p = _fullpath(full, argv[i], 0x104);
+                if (p == 0)
+                    p = argv[i];
+                PutString(p);
+                i++;
+            }
+            break;
+        case CILCHECK_SKIP:
             i++;
             break;
-        }
-        case 2:
-            i += 1;
-            break;
-        case 3:
+        default:
             i += 2;
-            break;
         }
     }
 }

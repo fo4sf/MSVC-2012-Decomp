@@ -3,8 +3,16 @@
 #include "managed.h"
 
 extern s_realt Flzero;
-extern __declspec(thread) int tls_dcb8;                 // the line of the file before the function's first
-extern __declspec(thread) tagBV *tls_ed60, *tls_ed64;   // lines warned of: division by zero, remainder by zero
+// The state of the thread that this file reads. One struct, because the link gives each variable of its own another
+// place than it has in the original.
+struct ThreadState {
+    char field_0[0xdcb8];
+    int lineBase;                       // 0xdcb8: the line of the file before the function's first
+    char field_dcbc[0xed60 - 0xdcbc];
+    tagBV *divisionLines;               // 0xed60: lines warned of: division by zero
+    tagBV *remainderLines;              // 0xed64: and remainder by zero
+};
+__declspec(thread) ThreadState tls_0;
 
 unsigned long LinVirtualToPhysicalLine(unsigned long);
 void SbvSetBit(tagBV *, unsigned long);
@@ -32,7 +40,7 @@ int CompareReals(const s_realt *a, const s_realt *b)
 
 static __forceinline unsigned long PhysicalLine(Tuple *t)
 {
-    return LinVirtualToPhysicalLine(t->line + tls_dcb8);
+    return LinVirtualToPhysicalLine(t->line + tls_0.lineBase);
 }
 
 // The opcode for signed operands; the one after it is for unsigned ones.
@@ -41,6 +49,9 @@ static __forceinline unsigned long BySign(TupleType type, unsigned long opcode)
     return (type.bits & 0x1f000) == 0x2000 ? opcode + 1 : opcode;
 }
 
+// Byte-exact with `layout 0,1,3,31,4,6,11,12,14,18,19,7,9/2,5,8,15,16,17,20,21,22,28,23,30,24,25,26,27,13,10,29`,
+// `reg t547 ecx` and `reg t554 ecx` once tools/lib/linked.py also follows a jump table in the main piece to the cold
+// one: today it cuts the cold piece where only the table leads on (331 of 507 bytes), so no force line can be proven.
 // @ 0x10183250 layout
 void WvmLoBinary(tagFUNC *func, Tuple *t, int checked)
 {
@@ -74,18 +85,18 @@ void WvmLoBinary(tagFUNC *func, Tuple *t, int checked)
             if (Read_kind(Read_next(t->src)) == 8 && _FMcompare(1, &Read_next(t->src)->real, &Flzero))
                 warning(3, 0x2d3);
         } else if (Read_kind(Read_next(t->src)) == 7 && Read_next(t->src)->constant == 0) {
-            if (!(t->lineFlags & 1) || !SbvTestBit(tls_ed60, PhysicalLine(t))) {
+            if (!(t->lineFlags & 1) || !SbvTestBit(tls_0.divisionLines, PhysicalLine(t))) {
                 warning(3, 0x2d3);
-                SbvSetBit(tls_ed60, PhysicalLine(t));
+                SbvSetBit(tls_0.divisionLines, PhysicalLine(t));
             }
         }
         break;
     case 0x535:
         opcode = BySign(type, 0x619);
         if (Read_kind(Read_next(t->src)) == 7 && Read_next(t->src)->constant == 0) {
-            if (!(t->lineFlags & 1) || !SbvTestBit(tls_ed60, PhysicalLine(t))) {
+            if (!(t->lineFlags & 1) || !SbvTestBit(tls_0.divisionLines, PhysicalLine(t))) {
                 warning(3, 0x2d4);
-                SbvSetBit(tls_ed64, PhysicalLine(t));
+                SbvSetBit(tls_0.remainderLines, PhysicalLine(t));
             }
         }
         break;

@@ -56,11 +56,12 @@ void WvmLower(tagFUNC *func)
 }
 
 // Makes the cases one jump table: a value outside all of the ranges goes to the default.
-// @ 0x101f3880 open 76% regalloc: with frame align on; shrinkwrap off; counts entry=0 bi@17.0=0:0:0 fill; speed off; reg count edx; reg c ecx only the stores of count and value are left: the original stores both at the start and count in the first loop, the build after it
+// @ 0x101f3880 forced 0,1,2,4,3,5,6,7,8,9,10,11,12,13,14; frame align on; shrinkwrap off; speed off; reg _c$1 ecx; counts entry=0 bi@17.0=0:0:0 fill
 void WvmLoSwitch(tagFUNC *func, Tuple *t, unsigned char expand)
 {
-    int value = 0;
     int count = 0;
+    volatile int left = 0;      // the values from `value` on; the original stores it in every pass of the first loop
+    int value = 0;
     tls_1243c = true;
     if (!expand) {
         WvmLoOperand(func, t->src);
@@ -70,14 +71,14 @@ void WvmLoSwitch(tagFUNC *func, Tuple *t, unsigned char expand)
     }
     tls_12438 = t;
     for (SwitchCase *c = t->cases; c; c = c->next)
-        count = c->high + 1;
+        left = count = c->high + 1;
     WvmMakeUnary(0x66e, g_103f99c4, Tuple::MakeIntConst(g_103fa10c, count));
     SwitchCase *range = t->cases;
     while (range) {
         Tuple *branch = WvmMakeBranch(0x66f, g_103fa134, 0, value < range->low ? t->defaultLabel : range->label);
-        Tuple::AppendSrc(branch, Tuple::MakeIntConst(g_103fa10c, count));
+        Tuple::AppendSrc(branch, Tuple::MakeIntConst(g_103fa10c, left));
         ++value;
-        --count;
+        --left;
         if (value > range->high)
             range = range->next;
     }

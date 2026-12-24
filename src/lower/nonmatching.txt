@@ -4,35 +4,29 @@
 100645c0  open  other: 150 bytes of this function live in the cold area and encode the VM-safe and x86-64 register-save rules with a chain of overlapping tests; this build covers the paths but with a different layout
 10064e40  open  layout: profiled; the preallocated-register and exception cases were moved cold.
 1006c4c0  open  88% layout: profile-split blocks; the frame size and the final estimate tail still differ
-1008ad50  open  90% regalloc: registers of the value tuples differ, the 64-bit count negation is expanded differently (cdq against neg/adc/neg) and the frame is 4 bytes larger.
 100933b0  open  79% regalloc: tls_index is reloaded instead of kept in ebx, func and the tls base swap registers, and one local is missing (frame 0xc, the original 0x10)
 100bdc80  open  74% regalloc: frame 0x10 vs 0x1c and different registers (t in esi vs ebx, dst in edi), the type-class switch assigns the same register symbols but through different branches, and InsertBefore/AppendSrc are free declarations here so their mangled names differ from Tuple's members
 100be5f0  open  59% regalloc: the pool search, insert and the register-table scan are reproduced; the register assignment and the profile's block order differ
 100c0550  open  layout: profiled; the rebuild of the register/op tuples and the rare copy path were moved cold.
 100dfda0  open  90% layout: profile-split blocks; the noPair path and some register choices still differ
-101410b0  open  76% regalloc: the original keeps t in esi and the result pointer in edi; this build keeps t in ecx. The 64-bit constant tests and the shared case tail also differ.
 10142750  open  schedule: the original walks the two bit vectors and the destination list in one interleaved loop with the allocations in the cold area; this build keeps the three walks separate
 101445f0  open  84% layout: every case body is reconstructed, but the switch dispatch tree orders its case tests differently (the original case list reaches SwSplitList in another order), so the branches cannot line up
 10144830  open  schedule: the original runs the destination pass before the source pass and shares one insert-a-copy tail; this build duplicates that tail and orders the two loops differently
 101449e0  open  80% regalloc: the original keeps the source's kind in bl from a push ebx that follows the test of
 10144c70  open  other: the pass ordering, the per-operand lowering state machine and its cold block placement all differ; every pass and cold path is invoked
 10145ae0  open  82% layout: the profile's frame (and esp,-8) and block order are missing; /O2 is the build that matches best, then regalloc (op spilled, pairs indexed ebp-relative instead of [esp+ebx*8])
-10145d10  open  67% other: the operand-kind switch, its cold blocks and the stack-passed constructor calls differ; this is a full translation of every case
 10146070  open  0%
 101468c0  open  88%
 10146d30  open  other: 506 of the 786 bytes are in the cold area and build a long chain of indirect loads; this source covers the same paths but the argument setup and the register plan differ throughout
 10146e50  open  layout: profiled; the base-type dispatch and the VEX/alignment cases were moved cold.
 10147070  open  regalloc: the original keeps the base type in ecx, the operand in eax and the mapped opcode in edx, sharing one vex check at the end; this build keeps the mapped opcode in eax and duplicates the check per case
-10147180  open  82% frame: the original's frame is 8 bytes larger; the inner loop is rotated and the registers differ.
 10147ae0  open  80% regalloc: the register tables are reached through different registers and the inlined RegGetSubReg bodies pick different stack slots
 1014d410  open  regalloc: the original keeps the tuple in edi, the operand bits in esi and the 0xfff mask in ebx across LoDivBody; every source form here assigns those three values to other registers and moves the rare bits-1 block to the cold area
 1014d4a0  open  other: the original has three intertwined loops over the divisor symbol and keeps the sign test in the cold area; this build expresses the same checks with a single helper and different branches
 1014db90  open  80% layout: profile-split blocks; control flow restructured with structured loops, several inlined sequences differ
 1014dfb0  open  other: the original walks each instruction of the function with a security cookie and three shape-dependent conversion tails; this build expresses the same conversions with a single pass and no cookie
 10153950  open  regalloc: the original uses edx for the opcode and folds the comparisons into 16-bit tests, with part of the switch in the cold area; this build uses eax and a different block order
-10153fe0  open  79% layout: the original has two conversion tails chosen by a 16-bit type comparison and keeps the stack frame eight-byte aligned; this build chooses the tails in the opposite order and uses a plain frame
 101547d0  open  0%
-10155030  open  67% regalloc: the switch tuple lives in edi instead of ebx, the frame is pushes instead of sub esp, and the two jump-table variants' bookkeeping differs
 101860b0  open  layout: profiled; the floating-point and swapped-operand cases were moved cold.
 1018d940  open  layout: the three wide-type cases are in the original's cold area and the 15-type case has a short-circuit test on three globals; this build keeps them inline and folds the tests into one condition
 1019c280  open  73% regalloc: the checks, calls and the two loops are reproduced; registers and the profile's block order differ

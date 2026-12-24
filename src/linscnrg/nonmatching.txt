@@ -2,6 +2,4 @@
 10090a50  open  90% frame: the build reserves 0x5c bytes instead of 0x60, keeps TLS in edi instead of esi and folds the repeated register-kind checks.
 100911b0  open  92% regalloc: the build still passes the unused bool to FgBuildFlowGraphMinimal, delays saving edi and keeps the destination in edi instead of ebx
 1009d4b0  open  90% frame: the original aligns esp to eight and reserves 0x5c. The build uses 0x58 and keeps the rare comparison cases inline.
-1009e2a0  open  91% layout: the original duplicates the return blocks for the start-kind tests and puts part of the end comparison in a cold block
-1009e370  open  92% regalloc: the original keeps the two interval pointers in edx and ecx. The build saves esi and edi before testing for null
 100c9320  open  95% frame: the build saves func at ebp-1c instead of ebp-20, shares the two global table reads and keeps the endpoint updates inline.

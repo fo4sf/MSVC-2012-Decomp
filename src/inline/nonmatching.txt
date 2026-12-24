@@ -1,14 +1,12 @@
 # whole bodies, not byte-exact: va  state  note   (tools/manifests.py)
 10084600  open  other: the opcode dispatch table and the two recursive helper calls do not match byte-exactly
 1008ba80  open  53%
-10094bc0  open  66% regalloc: whole decision chain reconstructed from the 2012 call sites and the 2005 ShouldInlineInlinee; the original is a profiled LTCG build (values kept in ecx across calls, rare blocks cold) so registers and block order differ
-10094f00  open  90%
 100951f0  open  86% layout: whole body; the profiled cold blocks (16 jmps back to the hot path) are not reproduced and the registers follow them: func's flags stay in ecx while cand's are tested from memory; the frame is 4 bytes short (forceable pad) and the TLS base loads differ
 10095a00  open  layout: profiled cold blocks and the base-block scan do not match byte-exactly
 100b58e0  open  80% layout: the guard chain and the interference walks are rebuilt; the profile block order and register choices differ
-100b9ac0  open  64% regalloc: reconstructed from the 2005 RewriteFormal (inline.c) with the 2012 names (Tuple::FindMemRef/Unlink/InsertBefore/MoveExpr, SymMakeEquiv, MakeSym/MakeReg/MakeDataAddr/MakeIntConst/MakeFloatConst); mine is 602 bytes vs the original's 471 hot, the prolog saves ebx/esi where the original uses ebx for l and esi for instr, the hoist tail is duplicated, and the destination block's sym-chain loop is not recovered
+100b9ac0  open  93% layout: the profile splits the switch on the kind of the actual (7 is tested first, then 6, 8 and the default moved away); registers follow
 100b9e10  open  75% regalloc: the two-list walk is rebuilt; c2 keeps the function, the parameter and the argument in other registers and slots (frame 0x1c against 0x18), and the profile block order is not reproduced
-100ba1a0  open  64%
+100ba1a0  open  74% regalloc: the original keeps the bucket pointer in esi, sym in ebx and spills the new key; it loads the TLS block and masks the old key twice, and branches for the bool moves where ours uses setne
 100baf10  open  layout: the original walks the actual arguments and the source list together, with the rare
 100bb180  open  71% other: whole body; the original recomputes 1 << kind at each test and keeps more values in memory where this build reuses a register; block order comes from the profile
 100bb710  open  layout: the profiled rare blocks are moved to the cold area; the reference walk and kind tests do not match byte-exactly
@@ -17,12 +15,10 @@
 100bc550  open  regalloc: whole body present; the build keeps the two list walkers in opposite registers
 10108e80  open  70% other: the main loop is rebuilt but the switch arms, the block-tuple construction and the graph-node bookkeeping are approximate; the original reloads the thread base where this build shares it
 1010bc30  open  layout: 301 bytes of rare blocks were moved away; the decision chain does not match byte-exactly
-1016eb60  open  76% regalloc: with `speed on` and `shrinkwrap off` forced the instructions are the original's but for the enclosing scope, which the original keeps in edi over the loop and stores to its stack slot as well; no register or priority forced gave both
 1017c9f0  open  83%
 1018e810  open  layout: the profiled cold blocks and the TLS current-scope swap do not match byte-exactly
-10191ac0  open  65% regalloc: case bodies follow the 2005 source adapted to the 2012 helpers, so register roles, EquivType/SymMakeEquiv call shapes and the frame (0x10 here vs 0xc) differ; block order follows the profile
+10191ac0  open  92% regalloc: from is in esi and value in ebx in the original; ours has from in ebx and spills value
 10192620  open  other: the tree-kill tests and the early-out flag checks do not match byte-exactly
 10193b00  open  layout: whole body present; the TLS-dependent compare and the tree-walk fallback live in cold blocks
-10197df0  open  65% layout: whole body present; the range-overlap and source-list probes live in the original's cold area
 101a2de0  open  58% layout: whole body present; the profiled cold blocks that build the two children are placed away from the main loop
 101c9c90  open  other: not attempted; 282-byte function with many helpers

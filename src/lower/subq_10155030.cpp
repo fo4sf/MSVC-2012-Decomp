@@ -1,5 +1,4 @@
-// @ 0x10155030 open 67% regalloc: the switch tuple lives in edi instead of ebx, the frame is pushes instead of sub esp, and the two jump-table variants' bookkeeping differs
-// Lowers a switch tuple into jump tables (lower.obj).
+// Lowers a switch into jump tables (lower.obj).
 struct tagSYM;
 struct tagSYMBOL;
 class TupleType {
@@ -10,7 +9,9 @@ public:
 };
 class Tuple {
 public:
-    void *field_0;                 // 0x00
+    typedef void (__fastcall *Insert)(Tuple *, Tuple *);
+
+    void *vtable;                  // 0x00
     Tuple *next;                   // 0x04
     int opcode;                    // 0x08
     unsigned char kind;            // 0x0c
@@ -19,84 +20,108 @@ public:
     TupleType type;                // 0x10
     char field_14[4];
     Tuple *prev;                   // 0x18
-    unsigned field_1c;             // 0x1c
-    char field_20[4];
-    tagSYM *sym;                   // 0x24
-    int field_28;                  // 0x28
-    int field_2c;                  // 0x2c
+    unsigned field_1c : 4;         // 0x1c
+    unsigned field_1c_4 : 28;
+    char field_20[0xc];
+    tagSYMBOL *label;              // 0x2c: a label's symbol
     Tuple *src;                    // 0x30
     Tuple *dst;                    // 0x34
-    char field_38[0xc];            // 0x38
-    Tuple *field_44;               // 0x44
-    Tuple *field_48;               // 0x48
+    char field_38[0xc];
+    Tuple *indexTable;             // 0x44: the labels of a switch's tables
+    Tuple *jumpTable;              // 0x48
     unsigned field_4c;             // 0x4c
-    unsigned field_50;             // 0x50
+    unsigned isSubSwitch : 1;      // 0x50
+
     static void InsertBefore(Tuple *, Tuple *);
-    static Tuple *MakeUnary(unsigned long, TupleType, Tuple *, Tuple *, void (__fastcall *)(Tuple *, Tuple *), Tuple *);
-    static Tuple *MakeBinary(unsigned long, TupleType, Tuple *, Tuple *, Tuple *, void (__fastcall *)(Tuple *, Tuple *), Tuple *);
+    static Tuple *MakeUnary(unsigned long, TupleType, Tuple *, Tuple *, Insert, Tuple *);
+    static Tuple *MakeBinary(unsigned long, TupleType, Tuple *, Tuple *, Tuple *, Insert, Tuple *);
     static Tuple *MakeIndir(unsigned long, TupleType, tagSYM *, long, Tuple *, Tuple *, unsigned, unsigned char);
+    static Tuple *MakeDataAddr(unsigned long, tagSYM *);
     static Tuple *MakeLabel(tagSYMBOL *);
-    static void ReplaceSrc(Tuple *, Tuple *, Tuple *);
+    static Tuple *ReplaceSrc(Tuple *, Tuple *, Tuple *);
 };
-struct tagSYM {
-    char field_0[0x35];
-    unsigned char field_35;       // 0x35
-    char field_36[0x11];
-    unsigned short field_47;      // 0x47
-};
+#pragma pack(push, 1)
 struct tagSYMBOL {
-    char field_0[0x10];
-    Tuple *field_10;              // 0x10
+    char field_0[0x35];
+    unsigned char field_35;        // 0x35
+    char field_36[0x11];
+    unsigned short field_47;       // 0x47
 };
-extern TupleType g_103fa7b8, g_103fa7c0, g_103fa7ac;
-extern void *ImageBaseSsr;
-Tuple *LoForceOprToType(Tuple *, TupleType);
+#pragma pack(pop)
+extern TupleType g_103fa7b8;       // a 32-bit unsigned integer
+extern TupleType g_103fa7c0;
+extern TupleType g_103fa7ac;       // an unsigned byte
+class ValidateNoWorkerWrite {};
+template <class T, class V> class AccessControlled {
+    T value;
+public:
+    operator T() const { return value; }
+};
+extern AccessControlled<tagSYMBOL *, ValidateNoWorkerWrite> ImageBaseSsr;
+Tuple *LoForceOprToType(Tuple *, TupleType, Tuple *);
 Tuple *LoMakeTmpVarReg(TupleType);
-tagSYM *SymMakeUserVar(void *, void (__fastcall *)(Tuple *, Tuple *), Tuple *);
-Tuple *MakeDataAddr(unsigned long, tagSYM *);
+tagSYM *SymMakeUserVar(tagSYMBOL *);
 tagSYMBOL *newlabel();
 int SwMdTwoLevelJumpTable(Tuple *);
-void SwMdLowerSubSwitch(Tuple *);
+Tuple *SwMdLowerSubSwitch(Tuple *);
 
+// A value that stands in memory, which an address can't use as its index.
+static __forceinline bool IsIndirect(Tuple *t)
+{
+    unsigned char kind = t->kind;
+    __assume(kind < 0x40);
+    return kind == 6;
+}
+
+// @ 0x10155030 forced 0,1,2,4,6,10,12,13,5,7,9,3/8,11; reg _src$1 ecx
 Tuple *__fastcall LoSwitch(Tuple *t)
 {
-    Tuple *v = t->src;
-    Tuple *tmp;
-    if (v->kind != 6 && v->kind != 7)
-        v = LoForceOprToType(v, g_103fa7b8);
-    Tuple *save = v;
-    if (!(t->field_50 & 1)) {
-        tmp = LoMakeTmpVarReg(g_103fa7b8);
-        Tuple *addr = MakeDataAddr(0x4fd, SymMakeUserVar(ImageBaseSsr, Tuple::InsertBefore, t));
-        Tuple *x = Tuple::MakeUnary(0x13b, g_103fa7b8, tmp, addr, Tuple::InsertBefore, t);
-        if (SwMdTwoLevelJumpTable(t) != 0) {
-            Tuple *label = Tuple::MakeLabel(newlabel());
-            t->field_48 = label;
-            label->sym->field_35 = 2;
-            label->sym->field_47 |= 1;
-            if (save->kind != 6) {
-                Tuple *r = LoMakeTmpVarReg(g_103fa7b8);
-                Tuple *ind = Tuple::MakeIndir(0x4ff, g_103fa7c0, SymMakeUserVar(label->sym, Tuple::InsertBefore, t), 0, r, tmp, 0xff, 6);
-                ind->field_1c = (ind->field_1c & ~0x0d) | 2;
-                Tuple::MakeUnary(0x161, g_103fa7b8, r, ind, Tuple::InsertBefore, t);
-                t->field_4c = 0;
-                Tuple::MakeBinary(3, g_103fa7b8, tmp, r, r, Tuple::InsertBefore, t);
-                Tuple::ReplaceSrc(t, t->src, r);
-            }
-        } else {
-            x = Tuple::MakeUnary(0x13b, g_103fa7b8, LoMakeTmpVarReg(g_103fa7b8), v, Tuple::InsertBefore, t);
-        }
+    Tuple *index;
+    Tuple *src = t->src;
+    if (src->kind == 6 || src->kind == 7) {
+        index = LoMakeTmpVarReg(g_103fa7b8);
+        Tuple::MakeUnary(0x13b, g_103fa7b8, index, LoForceOprToType(t->src, g_103fa7b8, t), Tuple::InsertBefore, t);
     } else {
-        SwMdLowerSubSwitch(t);
-        Tuple *label = Tuple::MakeLabel(newlabel());
-        t->field_44 = label;
-        label->sym->field_35 = 2;
-        label->sym->field_47 |= 1;
-        if (save->kind != 6) {
-            tmp = LoMakeTmpVarReg(g_103fa7b8);
-            Tuple *ind = Tuple::MakeIndir(0x4ff, g_103fa7ac, SymMakeUserVar(label->sym, Tuple::InsertBefore, t), 0, tmp, save, 0xff, 6);
-            Tuple::MakeUnary(0x160, g_103fa7b8, tmp, ind, Tuple::InsertBefore, t);
-        }
+        index = LoForceOprToType(t->src, g_103fa7b8, t);
     }
+    if (t->isSubSwitch)
+        return SwMdLowerSubSwitch(t);
+
+    // The tables hold addresses relative to the start of the image.
+    Tuple *base = LoMakeTmpVarReg(g_103fa7b8);
+    Tuple::MakeUnary(0x13b, g_103fa7b8, base, Tuple::MakeDataAddr(0x4fd, SymMakeUserVar(ImageBaseSsr)),
+                     Tuple::InsertBefore, t);
+    if (SwMdTwoLevelJumpTable(t)) {
+        Tuple *table = Tuple::MakeLabel(newlabel());
+        t->indexTable = table;
+        table->label->field_35 = 2;
+        table->label->field_47 |= 1;
+        if (IsIndirect(index)) {
+            Tuple *value = index;
+            index = LoMakeTmpVarReg(g_103fa7b8);
+            Tuple::MakeUnary(0x13b, g_103fa7b8, index, value, Tuple::InsertBefore, t);
+        }
+        Tuple *entry = LoMakeTmpVarReg(g_103fa7b8);
+        Tuple::MakeUnary(0x160, g_103fa7b8, entry,
+                         Tuple::MakeIndir(0x4ff, g_103fa7ac, SymMakeUserVar(table->label), 0, base, index, 6, 0xff),
+                         Tuple::InsertBefore, t);
+        index = entry;
+    }
+    Tuple *table = Tuple::MakeLabel(newlabel());
+    t->jumpTable = table;
+    table->label->field_35 = 2;
+    table->label->field_47 |= 1;
+    if (IsIndirect(index)) {
+        Tuple *value = index;
+        index = LoMakeTmpVarReg(g_103fa7b8);
+        Tuple::MakeUnary(0x13b, g_103fa7b8, index, value, Tuple::InsertBefore, t);
+    }
+    Tuple *target = LoMakeTmpVarReg(g_103fa7b8);
+    Tuple *entry = Tuple::MakeIndir(0x4ff, g_103fa7c0, SymMakeUserVar(table->label), 0, base, index, 6, 0xff);
+    entry->field_1c = 2;
+    Tuple::MakeUnary(0x161, g_103fa7b8, target, entry, Tuple::InsertBefore, t);
+    t->field_4c = 0;
+    Tuple::MakeBinary(3, g_103fa7b8, target, target, base, Tuple::InsertBefore, t);
+    Tuple::ReplaceSrc(t, t->src, target);
     return t;
 }

@@ -38,13 +38,14 @@ struct ThreadState {
 };
 extern __declspec(thread) ThreadState tls_0;
 
-// @ 0x100de090 open 90% layout: the kind switch and the three membership walks are ordered differently
+// @ 0x100de090 open 92% layout: with a measured profile, 2 registers and the block order forced only the padding differs: ours aligns the walk that tests tls_0.first and not the one over case 4
 int __fastcall ItfIsMemberOfPas(tagSYM *sym, unsigned index)
 {
     if (index == 1)
         return 1;
     tagSYM *s = sym->base;
-    if (index >= tls_0.count)
+    if (index >= *(volatile unsigned *)&tls_0.count)
+        // read again below: the original has the count in memory twice
         index = tls_0.extended[index - tls_0.count].index;
     switch (s->kind) {
     case 4:

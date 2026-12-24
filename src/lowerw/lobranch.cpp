@@ -2,6 +2,14 @@
 // build: ltcg /Zc:wchar_t-
 #include "managed.h"
 
+// The state of the thread that this file reads. One struct, because the link gives each variable of its own another
+// place than it has in the original.
+struct ThreadState {
+    char field_0[0x12438];
+    Tuple *position;                        // 0x12438: where new instructions go
+};
+__declspec(thread) ThreadState tls_0;
+
 // Unsigned, or floating point where an unordered pair counts as true.
 static __forceinline bool TakesUnsigned(Tuple *t, TupleType &type)
 {
@@ -40,7 +48,7 @@ unsigned long WvmMapCondcodeToOpcode(Tuple *t, TupleType type)
     }
 }
 
-// @ 0x100eb110 open 90% other: the original passes EnterCallSignature its last argument nearest to the return address, before the by-value one; EnterCallSignature (0x100edc10) reads them that way too, and no declaration gives it
+// @ 0x100eb110 open 91% other: only the call of EnterCallSignature differs, apart from the frame (frame align on), one register (s338 ecx) and the block order: the original pushes its last argument after the by-value one, nearest to the return address, and EnterCallSignature (0x100edc10) reads them that way. The link puts stack arguments in that order when all callers have an aligned frame (docs/codegen.md, _FMput), which a frame line does not bring about; no declaration gives it
 void WvmLoBranch(tagFUNC *func, Tuple *t)
 {
     switch (t->opcode) {
@@ -62,24 +70,27 @@ void WvmLoBranch(tagFUNC *func, Tuple *t)
         break;
     }
     case 0x547: {
-        Tuple *compare = t->src->next->sym->definition;
+        Tuple *compare = Read_next(t->src)->sym->definition;
         unsigned char relation = t->condition & 0x1f;
-        if ((relation == 1 || relation == 2) && compare->opcode == 0x53d && compare->src->next->kind == 7
-                && compare->src->next->constant == 0 && SizeOf(compare->src->next->type) <= 8) {
+        if ((relation == 1 || relation == 2) && compare->opcode == 0x53d && Read_kind(Read_next(compare->src)) == 7
+                && Read_next(compare->src)->constant == 0 && SizeOf(Read_next(compare->src)->type) <= 8) {
             // Equal or not equal to zero.
             WvmLoOperand(func, compare->src);
             relation = t->condition & 0x1f;
-            WvmMakeBranch(0x628 + (relation != 1), g_103fa10c, relation, t->src->symbol->label);
+            unsigned long opcode = 0x628 + (relation != 1);
+            WvmMakeBranch(opcode, g_103fa10c, relation, t->src->symbol->label);
         } else {
-            WvmLoOperand(func, t->src->next);
-            WvmMakeBranch(WvmMapCondcodeToOpcode(t, compare->type), compare->type, t->condition & 0x1f,
+            WvmLoOperand(func, Read_next(t->src));
+            TupleType type = compare->type;
+            relation = t->condition & 0x1f;
+            WvmMakeBranch(WvmMapCondcodeToOpcode(t, type), type, relation,
                           t->src->symbol->label);
         }
         break;
     }
     default:
         if (func->flags & 0x4e00000)
-            Tuple::InsertBefore(tls_12438, Tuple::Copy(t, FunctionPool));
+            Tuple::InsertBefore(tls_0.position, Tuple::Copy(t, FunctionPool));
         break;
     }
 }

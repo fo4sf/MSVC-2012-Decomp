@@ -24,6 +24,7 @@ interf/remove_scopes.cpp  ?ItfRemoveScopes@@YIXPAUtagFUNC@@@Z  100cc6d0  0,1,41,
 interf/smallq.cpp  ?ItfPasDirection@@YIHPAVTuple@@0@Z  100ce230  0,1,3,4,2
 interf/structbyvalue.cpp  ?ItfArgIsStructurePassedByValue@@YIHPAVTuple@@@Z  100d0700  0,1,2,3,7,8,4,5,6
 interf/reachingdefs.cpp  ?SymReachingDefs@@YIPAUtagBV@@PAUtagSYM@@PAU1@@Z  100d0950  0,1,3,4,7,8,10,11,12,13,14,20,22,23,25,26,27,30,31,32,34,37,35,39,38,40,41,42,43,44,21,36,5,6~,9,33,15,16,17,18,19,2/24,28,29
+interf/uservarsaux.cpp  ?GetUserVarsAux@@YIHPAUtagSYM@@PAUtagBV@@PAPAU1@PAPAU2@PAH@Z  100d1a70  0,2,3,6,7,8,9,10,28,29,31,12,13,14,19,20,22,23,24,25,26,15,17,18,27,11,16,21,4,30,1/5; frame align pad; reg _count$1 edi; reg _def$1 esi; reg _t$1 esi
 interf/pasqueries.cpp  ?ItfIsAggregatePasIndex@@YIHI@Z  100d1b90  0,1,3,4,2
 interf/conservativepas.cpp  ?ItfComputeConservativeAggregatePasIndices@@YIXPAUtagBV@@@Z  100d1d70  0,1,2,3,4,8,9,10,11,12,17,5,6,7,15,16,19,20,18,13,14; counts entry=1000 fill; speed off; slot tv295 -8; slot _direct$1$2640 -4; reg t295#2 edx
 interf/itfmarkparamderef.cpp  ?ItfMarkParamDeref@@YIXPAUtagSYM@@@Z  100d36e0  0,2,3,1,4,5,6,8,10,11,9,7,12,13; frame align pad; counts entry=1000 fill; speed off
@@ -33,6 +34,7 @@ interf/pasqueries.cpp  ?ItfGetPas@@YIPAUtagPAS@@I@Z  100d4360  0,2,1
 interf/stackloc.cpp  ?ItfStackLocIsMemberOfPas@@YIHPAUtagSYM@@I@Z  100dcf70  0,2,6,10,7,8,9,3,4,5,11,12,1
 interf/itfkilledinrange.cpp  ?ItfKilledInRange@@YIHPAVTuple@@00@Z  100dcfd0  0,2,3,10,11,4,5,8,9,6,7,13,24,14,15,16,17,18,19,20,21,22,23,12,26,25,1; copyprop L23#2 off
 interf/movableinrange.cpp  ?ItfMovableInRange@@YIHPAVTuple@@00@Z  100dd090  0,1,2,3,4,5,6,7,8,14,23,24,16,17,18,19,20,21,22,10,11,12,13,25,26,27,28,29,9,15; speed off; counts entry=1000 bi@1.0=0:0:0 fill; copyprop L18#2 off
+interf/aggregatepassets.cpp  ?ItfConstructAggregatePasSets@@YIXI@Z  100e1a00  0,1,2,3,4,5,6,11,12,13,14,7,8,9,10~,15,16,17,18,19,20,21,22; counts entry=2838 fill @1=1573 @2=2777 @3=1265 @4=1573 L4=0/4350 @25=4350 @26=7484 @27=0 @28=4350 L8=11834/14345 L10#1=0/14345 L10#2=14345/0 @49=9277 @50=4993 @51=9995 @52=4350 L20=14270/5002 L25=0/11834 bi@37.0=0:0:0; speed off; prio _index$1 last; reg _table$1#1 eax; reg _table$1#2 ecx
 interf/itftotalinterf.cpp  ?ItfTotalInterf@@YIHPAVTuple@@0@Z  100e49e0  0,2,3,16,21,4,5,20,22,23,9,10,11,12,13,14,15,1,17,18,19~/6,7,8
 interf/volfilter.cpp  ?ItfInterfVolatileFilter@@YIHPAVTuple@@000P6IH00@Z@Z  100e4d70  0,7,12,13,1,2,4,5,6,3/8,9,10,11
 interf/cseclear_t056.cpp  ?ItfCSEClearInfo@@YIXPAUtagSYM@@PAVTuple@@I@Z  100e4ed0  0,1,2,13,14,15,3,4,5,6,7,8,10,12,9~,11~; reg value eax; reg t247 eax
@@ -59,6 +61,7 @@ interf/simplepas.cpp  ?ItfSimplePasIndex@@YIPAUtagSYM@@I@Z  10179f00  0,1,2,3,4,
 interf/changepasbase.cpp  ?ItfChangePasSymEquivBase@@YIXPAUtagSYM@@0@Z  10180440  0,28,1,2,6,7,8,12,9,11,3,5,13,17,14,16,18,24,25,26,27,19,23,20,22,4,10,15,21; shrinkwrap off
 interf/userderef.cpp  ?GetUserVars@@YIHPAUtagSYM@@PAUtagBV@@PAPAU1@PAPAU2@PAH@Z  10180e60  0,2,3,6,1,4,5
 interf/indexdefs.cpp  ?NewIndexDefsPair@@YIPAUtagPASRDLIST@@IPAUtagBV@@PAUtagBLOCK@@PAU1@H@Z  10180f70  0,2,1; frame align pad
+interf/tagdefs.cpp  ?TagDefinitions@@YIXPAVTuple@@PAUtagSYM@@PAUtagBV@@@Z  10189880  0,1,2,4,6,7,16,17,29,30,31,24,25,26,27,28,35,36,8,9,10,11,12,13,18,19,20,23,5,14,15,21,22,32,33,34,3; frame align pad; counts entry=1000 bi@1.0=0:0:0 bi@61.0=0:0:0 fill; speed off; reg _tag$1 esi; reg _sym$1 edi
 interf/pasfree.cpp  ?ItfSymIsInScopes@@YIHPAUtagUSERSCOPELIST@@PAUtagSYM@@@Z  1018aee0  0,1,7,8,10,11,2,5,3,4,9,6
 interf/cseindir.cpp  ?ItfCSEGetIndirVal@@YIIIPAVTuple@@@Z  1018b0d0  0,1,2,6,7,9,10,11,12,3,4,8,5
 interf/a2_worstpas.cpp  ?SetWorstPasForTrackingDef@@YIXPAVTuple@@PAUtagSYM@@@Z  10190800  frame align pad
@@ -84,6 +87,7 @@ interf/setjmppoints.cpp  ?AddSetjmpPointsAtSets@@YIXPAUtagSETJMPLIST@@PAUtagFUNC
 interf/partialleaf_forced.cpp  ?ItfPartialInterfSymLeaf@@YIHPAUtagSYM@@PAVTuple@@@Z  101b1ed0  0,10,11,12,9,5,8,6/1,2,3,4,7
 interf/adjustasminfoforcall.cpp  ?AdjustAsmInfoForCall@@YIXPAVTuple@@PAUtagASMINFO@@@Z  101c9f90  frame align pad; reg t234 eax
 interf/asmalias.cpp  ?FlagNakedAsmParams@@YIXPAUtagFUNC@@@Z  101cc5c0  0,2,1,3,4,5,6,7,8,9,10,11,12,13
+interf/indircompleteoverlap.cpp  ?IndirCompleteOverlap@@YIHPAVTuple@@0@Z  101cc630  copyprop L27#28 off; cse L15#5 off; copyprop L15#25 off; cse L27#5 off; reg _t2$1 ebx
 interf/addbv.cpp  ?ItfAddBvToPasBvPairs@@YIPAUtagPASBVPAIR@@PAU1@IPAUtagBV@@W4tagMEMPOOL@@@Z  101cc7d0  frame align pad
 interf/processasmreferencedbysym.cpp  ?ProcessAsmReferencedBySym@@YIXPAVTuple@@@Z  101cce10  frame align pad
 interf/asyncehpas.cpp  ?SetAsynchronousEhPas@@YIXPAVTuple@@PAUtagBV@@PAU_eh_info@@USCOPESTACK@@@Z  101ccf10  frame align pad

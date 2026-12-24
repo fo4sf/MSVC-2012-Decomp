@@ -1,206 +1,253 @@
-// Runtime subscript checks for the vectoriser: gathers the references of the
-// loop's checked subscripts into a bit vector and two maps, and reports what it
-// cannot check.
+// build: /EHs-c-
+// DataDependence::DD_RuntimeChecks (vect_dd.obj): plans the checks a vectorised loop makes at run time. For each
+// group of references with a subscript it notes the base and the range of offsets, and it lists the pairs of
+// groups that must not overlap. False (with a diagnostic) when a group cannot be checked.
+#include "pool.h"
+#include <list>
 #include <map>
 #include <utility>
-#include "pool.h"
 
 struct tagBV;
-class Tuple;
 struct Subscript;
-struct Coefficient;
-struct tagDDSortedReferences;
-struct tagDDReference;
-struct DdNode;
-struct DdSub;
-struct DdNodeInner;
-struct SubscriptInner;
-class VectorizerDiagnosticManager;
-enum LUR_ANALYSIS_RESULT { };
+enum tagMEMPOOL { DependencePool = 8 };
+enum LUR_ANALYSIS_RESULT { LUR_OK = 0 };
 
-struct ThreadState {
-    char field_0[0xf5b0];
-    VectorizerDiagnosticManager *diagManager;
+struct tagSYM {
+    char field_0[0x20];
+    int number;                     // 0x20
 };
-extern __declspec(thread) ThreadState tls_0;
-
+struct tagDDSortedReferences;
 struct LoopInfo {
     char field_0[0x70];
-    LoopInfo *field_70;
+    LoopInfo *original;             // 0x70
     char field_74[0x30];
-    struct DdEntry *field_a4;
+    tagDDSortedReferences *references;  // 0xa4
 };
 class Tuple {
 public:
-    char field_0[0x3c];
-    LoopInfo *loop;                 // +0x3c
+    char field_0[0xc];
+    unsigned char kind;             // 0x0c
+    char field_d[0x17];
+    tagSYM *sym;                    // 0x24
+    char field_28[0x14];
+    LoopInfo *loop;                 // 0x3c
 };
 struct tagBV {
     char field_0[4];
-    unsigned char field_4;
+    unsigned char pool;             // 0x04
 };
 struct Coefficient {
-    Coefficient *next;
-    Tuple *iv;
-    union { int field_8; Tuple *addend; };
-    int field_c;
-    union { int field_10; Tuple *factor; };
-    int field_14, field_18;
+    char field_0[0xc];
+    Tuple *base;                    // 0x0c
+    char field_10[9];
+    char level;                     // 0x19
+    char field_1a[2];
 };
-struct SubscriptInner {
-    SubscriptInner *field_0;
+struct SubscriptList {
+    Subscript *first;               // 0x00
     char field_4[0x2c];
-    unsigned char field_30;
+    unsigned char field_30;         // 0x30
 };
-struct DdNodeInner {
+struct DependenceInfo {
     char field_0[0x14];
-    SubscriptInner *field_14;
+    SubscriptList *subscripts;      // 0x14
 };
-struct DdSub {
-    char field_0[0x20];
-    int field_20;
+struct tagDDReference {
+    tagDDReference *next;           // 0x00
+    int field_4;
+    DependenceInfo *info;           // 0x08
+    char field_c[0xc];
+    int dimensions;                 // 0x18
 };
-struct DdNode {
-    DdNode *next;                   // +0
-    char field_4[4];
-    DdNodeInner *field_8;           // +8
-    unsigned char kind;             // +0xc
-    char field_d[0xb];
-    int field_18;                   // +0x18
-    char field_1c[8];
-    DdSub *sub;                     // +0x24
-};
-struct tagDDSortedReferences {
-    char field_0[4];
-    DdNode *node;                   // +4
-    tagBV *reads;                   // +8
-    tagBV *writes;                  // +0xc
-};
-struct DdEntry {
-    tagDDSortedReferences refs;     // +0
-    char field_10[8];
-    unsigned char field_18;         // +0x18
-    char field_19[3];
-    char field_1c[4];
+struct tagDDSortedReferences {      // 0x20 bytes; the first two are not used
+    tagDDReference *list;           // 0x00
+    Tuple *base;                    // 0x04
+    tagBV *reads;                   // 0x08
+    tagBV *writes;                  // 0x0c
+    int field_10;
+    int field_14;
+    bool written;                   // 0x18
+    int field_1c;
 };
 
-typedef std::pair<tagDDSortedReferences *, Coefficient *> DDRefCoeffPair;
+typedef std::pair<int, int> OffsetRange;
+typedef std::pair<tagDDSortedReferences *, tagDDSortedReferences *> ReferencePair;
+typedef std::list<ReferencePair, UTCPoolAllocator<33, ReferencePair> > PairList;
+typedef std::map<tagDDSortedReferences *, OffsetRange, std::less<tagDDSortedReferences *>,
+                 UTCPoolAllocator<33, std::pair<tagDDSortedReferences *, OffsetRange> > > RangeMap;
 typedef std::map<tagDDSortedReferences *, Coefficient *, std::less<tagDDSortedReferences *>,
-                 UTCPoolAllocator<33, DDRefCoeffPair> > DDRefCoeffMap;
-typedef std::pair<tagDDSortedReferences *, std::pair<int, int> > DDRefRangePair;
-typedef std::map<tagDDSortedReferences *, std::pair<int, int>, std::less<tagDDSortedReferences *>,
-                 UTCPoolAllocator<33, DDRefRangePair> > DDRefRangeMap;
+                 UTCPoolAllocator<33, std::pair<tagDDSortedReferences *, Coefficient *> > > CoefficientMap;
+typedef std::_Tree<std::_Tmap_traits<tagDDSortedReferences *, OffsetRange, std::less<tagDDSortedReferences *>,
+                 UTCPoolAllocator<33, std::pair<tagDDSortedReferences *, OffsetRange> >, false> > RangeTree;
+typedef std::_Tree<std::_Tmap_traits<tagDDSortedReferences *, Coefficient *, std::less<tagDDSortedReferences *>,
+                 UTCPoolAllocator<33, std::pair<tagDDSortedReferences *, Coefficient *> >, false> > CoefficientTree;
+
+// Calls in the original.
+namespace std {
+template <> RangeTree::iterator RangeTree::find(tagDDSortedReferences *const &);
+template <> CoefficientTree::iterator CoefficientTree::find(tagDDSortedReferences *const &);
+template <> template <> RangeTree::_Pairib RangeTree::insert(pair<tagDDSortedReferences *, OffsetRange> &&);
+template <> template <> CoefficientTree::_Pairib CoefficientTree::insert(pair<tagDDSortedReferences *, Coefficient *> &&);
+template <> template <> void PairList::_Insert(PairList::_Unchecked_const_iterator, ReferencePair &&);
+template <> bool _Tree_const_iterator<_Tree_val<_Tree_simple_types<pair<tagDDSortedReferences *const, OffsetRange> > > >::
+    operator==(const _Tree_const_iterator &) const;
+template <> bool _Tree_const_iterator<_Tree_val<_Tree_simple_types<pair<tagDDSortedReferences *const, Coefficient *> > > >::
+    operator==(const _Tree_const_iterator &) const;
+}
+
 struct DDRuntimeChecks {
-    void *field_0;
-    DDRefRangeMap *field_4;
-    DDRefCoeffMap *field_8;
+    PairList *pairs;                // 0x00
+    RangeMap *ranges;               // 0x04
+    CoefficientMap *coefficients;   // 0x08
 };
 
 class VectorizerDiagnosticManager {
 public:
     void QueueVectorizationDiagnostic(Tuple *, LUR_ANALYSIS_RESULT);
 };
+extern __declspec(thread) VectorizerDiagnosticManager *tls_f5b0;
+
 class DataDependence {
+    static bool DD_RuntimeChecksParseSubscript(Tuple *, Subscript *, int *, Tuple **, char *);
+    static bool addSubscript(Tuple *, tagDDSortedReferences *, Subscript *, DDRuntimeChecks *);
 public:
-    static bool __fastcall DD_RuntimeChecks(Tuple *, DDRuntimeChecks *);
-    static bool __fastcall DD_RuntimeChecksParseSubscript(Tuple *, Subscript *, int *, Tuple **, char *);
+    static bool DD_RuntimeChecks(Tuple *, DDRuntimeChecks *);
 };
-enum tagMEMPOOL { };
 
 tagBV *BvAllocPbv(tagMEMPOOL);
 void SbvSetBit(tagBV *, unsigned long);
-unsigned SbvCount(tagBV *);
+unsigned long SbvCount(tagBV *);
 bool DD_SomeReferenceAppearsInLoop(Tuple *, tagDDSortedReferences &);
 bool DD_ReferenceInLoop(Tuple *, tagDDReference *);
 bool VECT_ScalarIsInvariantUserVar(Tuple *, Tuple *);
 
-// @ 0x10167aa0 open 68% layout: profile block order, iterator compares inlined here and called there; frame 0x48 vs 0x5c
-bool __fastcall DataDependence::DD_RuntimeChecks(Tuple *t, DDRuntimeChecks *checks)
+// Volatile: the original loads the member at this place, and again at the next use.
+template <class T> static __forceinline T readOnce(const T &member) { return *(const T volatile *)&member; }
+
+// Volatile: the original loads it for the test and for the result.
+static __forceinline LoopInfo *originalOf(LoopInfo *loop) { return *(LoopInfo *volatile *)&loop->original; }
+
+static __forceinline LoopInfo *originalLoop(Tuple *t)
 {
     LoopInfo *loop = t->loop;
-    if (loop->field_70)
-        loop = loop->field_70;
-    DdEntry *refs = loop->field_a4;
-    if (!refs)
-        return true;
-    bool flag1 = false;
-    bool flag2 = false;
-    tagBV *bv = BvAllocPbv((tagMEMPOOL)8);
-    bv->field_4 = 8;
-    int i = 2;
-    DdEntry *entry = refs + i;
-    if (!entry->refs.node)
-        return true;
-    for (;;) {
-        if (DD_SomeReferenceAppearsInLoop(t, entry->refs)) {
-            if (entry->field_18 != 0) {
-                flag1 = true;
-            } else if (entry->refs.node->kind == 2) {
-                flag2 = true;
-                SbvSetBit(bv, entry->refs.node->sub->field_20);
-            }
+    return originalOf(loop) ? originalOf(loop) : loop;
+}
+
+static __forceinline bool refuse(Tuple *t, int reason)
+{
+    tls_f5b0->QueueVectorizationDiagnostic(t, (LUR_ANALYSIS_RESULT)reason);
+    return false;
+}
+
+// One variable holds the key of a search and then the end of the map: they have one stack slot in the original.
+template <class Map> static __forceinline typename Map::iterator findIn(Map *map, void *&slot)
+{
+    return map->find((tagDDSortedReferences *const &)slot);
+}
+template <class Map> static __forceinline bool isEnd(Map *map, void *&slot, const typename Map::iterator &position)
+{
+    slot = map->end()._Ptr;
+    return position == (const typename Map::iterator &)slot;
+}
+
+// A function of its own: the variables whose address is taken share their stack slots with those of the caller.
+__forceinline bool DataDependence::addSubscript(Tuple *t, tagDDSortedReferences *group, Subscript *first,
+                                                DDRuntimeChecks *checks)
+{
+    int offset = 0;
+    Tuple *base = 0;
+    char level = 0;
+    if (!DD_RuntimeChecksParseSubscript(t, first, &offset, &base, &level))
+        return false;
+    void *slot = group;
+    CoefficientMap *coefficients = checks->coefficients;
+    CoefficientMap::iterator known = findIn(coefficients, slot);
+    if (isEnd(coefficients, slot, known)) {
+        Tuple *variable = base;
+        if (variable && !VECT_ScalarIsInvariantUserVar(variable, t))
+            return refuse(t, 0x5f);
+        Coefficient *coefficient = (Coefficient *)getmem(33, sizeof(Coefficient));
+        char depth = readOnce(level);
+        coefficient->base = variable;
+        coefficient->level = depth;
+        checks->coefficients->insert(std::make_pair(group, coefficient));
+    } else {
+        Coefficient *coefficient = known->second;
+        if (coefficient->base || base) {
+            if (!coefficient->base || !base)
+                return refuse(t, 0x64);
+            if (coefficient->base->sym->number != base->sym->number || coefficient->level != level)
+                return refuse(t, 0x63);
         }
-        i++;
-        entry = (DdEntry *)((char *)refs + i * 0x20);
-        if (!entry->refs.node)
-            break;
     }
-    if (!flag1 || !flag2 || SbvCount(bv) <= 1)
+    RangeMap *ranges = readOnce(checks->ranges);
+    slot = group;
+    RangeMap::iterator range = findIn(ranges, slot);
+    if (isEnd(checks->ranges, slot, range)) {
+        int value = offset;
+        checks->ranges->insert(std::make_pair(group, std::make_pair(value, -value)));
+    } else {
+        std::pair<int, int> &limits = readOnce(range._Ptr)->_Myval.second;
+        int value = offset;
+        if (value > limits.first)
+            limits.first = value;
+        if (-value > limits.second)
+            limits.second = -value;
+    }
+    return true;
+}
+
+// @ 0x10167aa0 open 91% regalloc: whole body. With the parse call's dead argument, block order, reference first in ebx, j eax, written spilled, ranges eax, padding and frame order forced, the block order and the 0x5c frame agree and the build is 890 bytes long against 894. Left: the first loop's i shares its slot with the range iterator in the original (cjoin refused, the iterator is live there), written is reloaded into al, mov eax, edi before the loop test, the place of the stores to the flags, and registers around the second end() and insert
+bool DataDependence::DD_RuntimeChecks(Tuple *t, DDRuntimeChecks *checks)
+{
+    tagDDSortedReferences *references = originalLoop(t)->references;
+    if (!references)
         return true;
-    int j = 2;
-    entry = refs + j;
-    do {
-        if (!DD_SomeReferenceAppearsInLoop(t, entry->refs))
-            break;
-        for (DdNode *node = entry->refs.node; node; node = node->next) {
-            if (!DD_ReferenceInLoop(t, (tagDDReference *)node))
-                continue;
-            if (node->field_18 > 1) {
-                tls_0.diagManager->QueueVectorizationDiagnostic(t, (LUR_ANALYSIS_RESULT)0x65);
-                break;
+    // Worth checking only when something is written and there are two different bases.
+    bool written = false;
+    bool indirect = false;
+    tagBV *bases = BvAllocPbv(DependencePool);
+    bases->pool = DependencePool;
+    for (int i = 2; references[i].base; i++) {
+        if (DD_SomeReferenceAppearsInLoop(t, references[i])) {
+            if (references[i].written) {
+                written = true;
+            } else if (references[i].base->kind == 2) {
+                indirect = true;
+                SbvSetBit(bases, references[i].base->sym->number);
             }
-            SubscriptInner *sub = node->field_8->field_14;
-            if (sub->field_30 != 0) {
-                tls_0.diagManager->QueueVectorizationDiagnostic(t, (LUR_ANALYSIS_RESULT)0x5f);
-                continue;
-            }
-            int a = 0;
-            Tuple *b = 0;
-            char c = 0;
-            if (!DD_RuntimeChecksParseSubscript(t, (Subscript *)sub->field_0, &a, &b, &c)) {
-                tls_0.diagManager->QueueVectorizationDiagnostic(t, (LUR_ANALYSIS_RESULT)0x5d);
-                continue;
-            }
-            DDRefCoeffMap::iterator it = checks->field_8->find(&entry->refs);
-            if (it == checks->field_8->end()) {
-                Coefficient *coeff = (Coefficient *)b;
-                if (!coeff) {
-                    coeff = (Coefficient *)getmem(0x21, 0x1c);
-                    coeff->field_c = (int)b;
-                    ((unsigned char *)coeff)[0x19] = (unsigned char)c;
-                } else {
-                    coeff->field_14 = a;
-                }
-                checks->field_8->insert(std::make_pair(&entry->refs, coeff));
-            } else {
-                Coefficient *old = it->second;
-                SubscriptInner *s1 = (SubscriptInner *)old->field_c;
-                Tuple *s2 = b;
-                if (s1 && s2) {
-                    int i1 = *(int *)(*(char **)((char *)s1 + 0x24) + 0x20);
-                    int i2 = *(int *)(*(char **)((char *)s2 + 0x24) + 0x20);
-                    if (i1 != i2)
-                        tls_0.diagManager->QueueVectorizationDiagnostic(t, (LUR_ANALYSIS_RESULT)0x64);
-                    else if (((unsigned char *)old)[0x19] != (unsigned char)c)
-                        tls_0.diagManager->QueueVectorizationDiagnostic(t, (LUR_ANALYSIS_RESULT)0x63);
-                }
-            }
-            DDRefRangeMap::iterator it2 = checks->field_4->find(&entry->refs);
-            if (it2 == checks->field_4->end())
-                checks->field_4->insert(std::make_pair(&entry->refs, std::make_pair(a, -a)));
         }
-        j++;
-        entry = (DdEntry *)((char *)refs + j * 0x20);
-    } while (entry->refs.node);
+    }
+    if (!written || !indirect || SbvCount(bases) <= 1)
+        return true;
+    int count = 0;
+    for (int index = 2; references[index].base; index++) {
+        tagDDSortedReferences *group = &references[index];
+        if (DD_SomeReferenceAppearsInLoop(t, *group)) {
+            for (tagDDReference *reference = group->list; reference; reference = reference->next) {
+                if (!DD_ReferenceInLoop(t, reference))
+                    continue;
+                if (reference->dimensions > 1)
+                    return refuse(t, 0x5d);
+                SubscriptList *subscripts = reference->info->subscripts;
+                if (subscripts->field_30)
+                    return refuse(t, 0x5e);
+                if (!addSubscript(t, group, subscripts->first, checks))
+                    return false;
+            }
+            if (group->written) {
+                for (int j = 2; references[j].base; j++) {
+                    if (index == j || (j < index && references[j].written))
+                        continue;
+                    if (DD_SomeReferenceAppearsInLoop(t, references[j]) &&
+                        (group->base->kind == 2 || references[j].base->kind == 2)) {
+                        checks->pairs->push_back(ReferencePair(group, &references[j]));
+                        if (++count > 0x55)
+                            return refuse(t, 0x65);
+                    }
+                }
+            }
+        }
+    }
     return true;
 }

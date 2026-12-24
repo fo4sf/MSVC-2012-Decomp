@@ -1,5 +1,4 @@
-// Two global-optimisation functions of globopt.obj, each with its marker.
-// The structures below are the offsets c2.dll 17.00.61030 reads; they are shared by the two functions.
+// GoptUpdateAvail (globopt.obj). The structures below are the offsets c2.dll 17.00.61030 reads.
 
 // build: ltcg /O2
 
@@ -166,69 +165,6 @@ static __forceinline Tuple *FindNextOp(Tuple *t)
     }
     return 0;
 }
-
-// ---------------------------------------------------------------------------
-// GoptOptimizeBlock: one block of the first/third pass
-// ---------------------------------------------------------------------------
-// The block's availability list (field_8) is folded into its bit vectors at 0x50
-// (expressions, intersected) and 0x64 (aliases, joined), then the working sets
-// tls_de08/tls_de10 are seeded from them and every instruction of the block is
-// optimised. Afterwards compares and returns are folded and, when a call was
-// optimised, the flow graph is rebuilt unless another call follows in the block.
-
-// @ 0x1005a0d0 open 84% frame: the link's 4-byte padding (frame align pad) is missing; the rest is register allocation and the profile's block order
-void __fastcall GoptOptimizeBlock(tagBLOCK *blk, tagFUNC *func)
-{
-    if (blk->flags & 0x2000000)
-        return;
-
-    AvailNode *p = blk->availNodes;
-    if (p && !(blk->flags & 0x100000)) {
-        SbvCopy(blk->field_50, p->info->field_54);
-        SbvCopy(blk->field_64, p->info->field_68);
-        for (p = p->next; p; p = p->next) {
-            SbvAnd(blk->field_50, p->info->field_54);
-            SbvOr(blk->field_64, p->info->field_68);
-        }
-    }
-
-    tls_de08 = blk->field_54;
-    SbvCopy(tls_de08, blk->field_50);
-    tls_de10 = blk->field_68;
-    SbvCopy(tls_de10, blk->field_64);
-    tls_de0c = blk->field_4c;
-
-    unsigned char changed = 0;
-    for (Tuple *t = blk->first->next; t != blk->last; t = tls_de40) {
-        tls_de40 = t->next;
-        if (t->flags & TUPLE_IS_INSTR) {
-            tls_dcbc = t->line;
-            if (t->line)
-                tls_dcb0 = t->line + func->field_48;
-            if (t->kind == 0xc)
-                changed = 1;
-            GoptOptimizeInstr(t, blk, func);
-            if (blk->flags & 0x2000000) {
-                tls_de50 = 1;
-                return;
-            }
-        }
-    }
-
-    if (tls_de5d)
-        GoptConstantFoldCompareBlk(blk, func, 1);
-    if (tls_de5e)
-        GoptConstantReturnBlk(blk, func);
-
-    if (changed && !FindNextOp(blk->first)) {
-        tls_de50 = 1;
-        tls_de0c = 0;
-        return;
-    }
-    tls_de0c = 0;
-}
-
-
 
 // GoptUpdateAvail: what one instruction makes available, and what it kills, in
 // the global optimiser's value-numbering sets (globopt.obj).
@@ -478,7 +414,7 @@ static __forceinline void KillExpr(char *tls, tagSYM *sym, tagSYM *parent)
 // GoptUpdateAvail
 // ---------------------------------------------------------------------------
 
-// @ 0x10059380 open 88% frame: the original has the double-aligned frame (and esp,-8) and more spills; the body follows its bit-vector walk
+// @ 0x10059380 open 88% frame: the original has the double-aligned frame (and esp,-8) and more spills; the body follows its bit-vector walk. Not in this source: the profile makes the original test kind 2 (cmp eax, 2 / jne) before the switch's jump table
 void __fastcall GoptUpdateAvail(Tuple *t, int kind)
 {
     char *tls = (char *)((unsigned *)__readfsdword(0x2c))[tls_index];

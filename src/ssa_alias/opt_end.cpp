@@ -11,7 +11,7 @@ static __forceinline bool IsFlagsReg(Tuple *t)
     return reg && Read_kind(reg) == 1 && reg->base == (tagSYM *)(tls_113f4 + 0x89e4);
 }
 
-// @ 0x10169a70 open 91%
+// @ 0x10169a70 open 91% regalloc: node in ebx and the low half in edi, the high half, block and the thread block spilled; a register search with and without a guessed profile did not settle it
 void SsaOptEnd(tagBLOCK *block, int arg, int, SSACLASS cls)
 {
     if (!arg)

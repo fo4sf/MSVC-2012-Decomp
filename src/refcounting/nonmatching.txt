@@ -5,7 +5,7 @@
 1004ebd0  open  93%
 1008d130  open  83% regalloc: frame 0x14 vs 0x10 (use keeps a slot), different register picks, profile block order; bit-15 extract is shr/and in the original
 1008d3b0  open  90% frame: oldKey reuses the operand slot instead of old; the list cursor test and the zero argument to set_ssa_DefNo also differ.
-1008e210  open  69%
+1008e210  open  91% other: with conv dead args, speed off, counts (loops at @125 and @201 not rotated), cse off for the second kind masks, reg lines and a hand-made order, three places differ: the first read of the use list is [ecx+eax+8] for [eax+ecx+8] (a second barrier before it gives the order but reads the list pointer again), a spill store stands before a load (a volatile read moves it), and the counts split off a second cold piece at the opcode tests after ChangeLeafType
 10098f30  open  7%
 100ba400  open  44%
 10103e40  open  82% layout: loop rotation, tls_index hoisting and the shared instruct tail differ; IsEnabled is RefCountingOpt::IsEnabled

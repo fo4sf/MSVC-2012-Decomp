@@ -1,24 +1,19 @@
 # whole bodies, not byte-exact: va  state  note   (tools/manifests.py)
 100487a0  open  90% regalloc: with the calls' dead arguments, the slots, the block order and four registers forced, one jump differs: the original also reloads the loop counter when dst is no register
-100489b0  open  97% regalloc: byte-exact but for a second `xor edx, edx` in front of the copy and of MakeEa, with the profile `counts entry=1000 fill L8#1=99/1 L18#1=99/1 L27#1=99/1`, `speed off` and `reg own ecx`: the original keeps the zero of log2 in edx for all three. `reg k0 edx` with `recalc k0 off` does not give that
 100649a0  open  84% regalloc: frame 0x14 vs 0xc and `size` stays in EDI instead of [ebp-4]; CanReadRealValue inlines with extra spills; the parameter area computes size%8 with the sign trick where the original keeps 8 in ECX and uses idiv; cold blocks (default alignment, Alloc_params=0xc, storage class 5) are laid out inline here
 1006bdc0  open  77% regalloc: the register-table scans share their blocks differently and the TLS base is hoisted instead of reloaded
 1006c270  open  57% other: register-class walks and save scheduling not reproduced byte-exactly
-1006caa0  open  76% layout: profiled placement of the two rare store blocks; induction variables stay in edi/ebx
+1006caa0  open  84% regalloc: with reg regs#1 edx and regs#2 edi what is left is the last store (the original copies regs to ecx before the pops) and the two rare store blocks, which stand after the ret
 1006cb90  open  78% layout: profiled loop rotation and block placement; the frame is 0xc larger; the original was built for speed
-10086410  open  schedule: the XMM fallback and the two register-class tests are ordered differently
-100864f0  open  schedule: the XMM fallback and the two register-class tests are ordered differently
-1008fc00  open  78%
+1008fc00  open  90% regalloc: forcing the registers and stack slots (leaf eax, t esi, pass edi, func esi, instr edi, overlayed edx) leaves n reloaded into eax for n * 8 + 8, the test of overlayed in memory, and the block order with five separate returns
 100922a0  open  86% layout: the profile moved the rare prolog/epilog blocks to a cold area; the frame-offset computation and the symbol-table walks are ordered differently
+10092c80  open  85% frame: the calls, their arguments and the tests agree. With `frame align on` what is left is stack slots: the original keeps symbol, offset, both TupleType locals, xmm and saved in one slot, ours gives each local whose address is taken one of its own (cjoin is refused: LiveOnDef). Then registers (last in esi; the constants 0x80000 and 0x595, kept in registers here, go away with spill lines) and the block order. Inline helpers for the two stores, Init with and without a body, and fit were tried
 100af9f0  open  0%
 100b2560  open  84% layout: profiled loop rotation and block placement; the shared list-add tail is duplicated
-101046e0  open  56% layout: the cold repair path and the 0x59f search were moved away by the profile
 10122c70  open  94% regalloc: one extra stack slot for the type pointer and a different register for alignment across the COFF call
 10140f10  open  93% layout: the profiled hot/cold split and the chain's shared blocks differ
 101414d0  open  95% regalloc: the build spills the target register rather than the input symbol and repeats the null test at the loop back edge
 101416a0  open  other: opcode range/jump-table decisions and TLS register test not reproduced
-10141850  open  64% schedule: the 64-bit range test and the reg-class checks use different branch shapes
-1015d430  open  94% layout: with the padding, speed off and the profile counts entry=1000 bi@1.0=0:0:0 bi@73.0=0:0:0 fill forced the frame matches and both loops keep their test at the top; left: the first sym is read again there, and the search for the parameter stores found only when it ends
 1016d6d0  open  86% layout: profiled block placement; the pushes are shrink-wrapped and the frame is 8 bytes larger
 1018b290  open  91%
 10191030  open  other: the modulo/sign-correction sequence and the list walk are not reproduced byte-for-byte

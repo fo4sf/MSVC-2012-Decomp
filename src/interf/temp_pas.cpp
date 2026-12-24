@@ -36,7 +36,7 @@ tagBV *__fastcall FbvCreate(tagMEMPOOL, unsigned long);
 void __fastcall FbvSetBit(tagBV *, unsigned long);
 unsigned __fastcall SSSetPASIndex(tagSYMBOL *, unsigned);
 
-// @ 0x10103220 open 92% layout: slot recycling and default PAS assignment
+// @ 0x10103220 open 93% regalloc: padding, and the first set stays in eax beside its copy in edi; with frame align pad and copyprop L7#2 off all that differs besides block order is the second read of firstSet, which the original does after the loop and this inside it. Read after the loop (do-while, assumes, inlined helper, counts), both copies share edi
 void __fastcall ItfAddPasForTmpVar(tagSYM *temp)
 {
     tagSYM *base = temp->base;
@@ -44,21 +44,18 @@ void __fastcall ItfAddPasForTmpVar(tagSYM *temp)
     if (tls_0.enabled && !FWvmSafe.value) {
         unsigned first = tls_0.firstSet;
         unsigned limit = tls_0.limit;
-        unsigned pas = first;
-        if (pas < limit) {
-            do {
-                if (ItfIsMemberOfPas(base, pas)) {
-                    SSSetPASIndex(symbol, pas);
-                    return;
-                }
-            } while (++pas < limit);
+        for (unsigned set = first; set < limit; ++set) {
+            if (ItfIsMemberOfPas(base, set)) {
+                SSSetPASIndex(symbol, set);
+                return;
+            }
             first = tls_0.firstSet;
         }
         if (tls_0.nextSet >= limit) {
             tls_0.nextSet = first;
             tls_0.nextBit = tls_0.firstBit;
         }
-        pas = tls_0.nextSet++;
+        unsigned pas = tls_0.nextSet++;
         unsigned bit = tls_0.nextBit++;
         tls_0.sets[pas] = AddToPas(tls_0.sets[pas], base, 0);
         if (!tls_0.bits[pas])

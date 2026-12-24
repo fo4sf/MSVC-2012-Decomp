@@ -1,4 +1,4 @@
-// @ 0x10138870 open 90%
+// @ 0x10138870 forced 0,3,6,9,11,17,18,25,19,20,22,24,26,29,4,5,21,23,27,28,10,7,8,12,15,16,13,14/1,2; frame align pad; reg t264 ecx; reg t265 ecx
 // InterProceduralExceptionOptimization::PropagateThrownTypesVisitor::VisitNodeHelper:
 // propagates the cumulative thrown types of a region node's children and callees.
 // build: ltcg /Ob1 /EHs-c-
@@ -69,33 +69,35 @@ bool PropagateThrownTypesVisitor::VisitNodeHelper(CppEHRegionNode *node)
 {
     bool changed = false;
     if (node->bits34 & 2)
-        changed = node->SetHasUnknownCumulativeThrownTypes(true) || changed;
+        if (node->SetHasUnknownCumulativeThrownTypes(true))
+            changed = true;
     if (node->bits34 & 1)
-        changed = node->SetHasUnknownCumulativeThrownTypes(true) || changed;
+        if (node->SetHasUnknownCumulativeThrownTypes(true))
+            changed = true;
     SbvFreeList(types);
     if (node->GetChildCumulativeThrownTypes(types))
-        changed = node->SetHasUnknownCumulativeThrownTypes(true) || changed;
+        if (node->SetHasUnknownCumulativeThrownTypes(true))
+            changed = true;
     if (node->field_20)
         SbvOr(types, node->field_20);
-    if (node->bits34 & 0x20)
-        changed = node->SetHasUnknownCumulativeThrownTypes(true) || changed;
+    if (node->bits34 & 0x20) {
+        if (node->GetHasUnknownInFlightThrownTypes())
+            if (node->SetHasUnknownCumulativeThrownTypes(true))
+                changed = true;
+        if (tagBV *inFlight = node->GetInFlightThrowInfoSymbols())
+            SbvOr(types, inFlight);
+    }
     if (node->callees) {
         tagSBVNEXTPOS pos;
-        unsigned long i = SbvNextEx(node->callees, &pos);
-        while (i != ~0UL) {
-            tagCALLGRAPHNODE *callee = CallGraphInstance.value->nodes[i];
-            CppEHRegionNode *root = callee->summary->root;
+        for (unsigned long i = SbvNextEx(node->callees, &pos); i != ~0UL; i = SbvNextEx(0, &pos)) {
+            CppEHRegionNode *root = CallGraphInstance.value->nodes[i]->summary->root;
             if (root->bits34 & 4)
-                changed = node->SetHasUnknownCumulativeThrownTypes(true) || changed;
+                if (node->SetHasUnknownCumulativeThrownTypes(true))
+                    changed = true;
             if (root->cumulativeThrownTypes)
                 SbvOr(types, root->cumulativeThrownTypes);
-            i = SbvNextEx(0, &pos);
         }
     }
-    if (node->GetHasUnknownInFlightThrownTypes())
-        changed = node->SetHasUnknownCumulativeThrownTypes(true) || changed;
-    if (tagBV *inFlight = node->GetInFlightThrowInfoSymbols())
-        SbvOr(types, inFlight);
     if (types->nodes)
         if (node->UpdateCumulativeThrownTypes(types))
             changed = true;

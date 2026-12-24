@@ -1,5 +1,4 @@
 # whole bodies, not byte-exact: va  state  note   (tools/manifests.py)
-10079cd0  open  90% frame: 16 local bytes instead of 12 and different placement of the register append paths
-10079f00  open  93% regalloc: loop variable/copy and stack slots differ from the profiled original; block order is profile-split
-100bfa00  open  60% other: 2012-only table walk; entry struct, RegTuple allocation paths and the second loop's tuple linkage reconstructed from the listing
+10079f00  open  94% regalloc: the original keeps cur in ebx over the loop on the leaves, ours spills it there and gives ebx to entry. With the storage tests not volatile and speed off; cse L23#7 off; cse L23#10 off; cse L23#13 off; reg _kind$1 dl; reg _cur$1 ebx; reg _l$1 edi; reg _next$1 esi; reg _base$1 edi; prio _seen$1 last; reg _seen$1 esi forced, that spill and the block order are all that differs
+100bfa00  open  85% regalloc: every block is there; offset and table base sit in ecx/edx for the original's edx/eax, a dead store of the type (frame 0x14) is missing, and the block order differs; tried __assume accessors, one or two allocators, fit
 1021ee50  open  other: a 490-byte interference rewrite with many branches; not reproduced

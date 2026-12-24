@@ -1,3 +1,4 @@
+// build: /O2
 // GdfCalcAvail (globdf.obj): solve available expressions forwards over [first, last]. Blocks that are
 // the target of a back arc inside a reducible loop start from "everything" on the source side first;
 // then the sets are iterated until nothing changes. The 2012 build inlines the updater and the
@@ -101,7 +102,7 @@ extern const BitWord BIT_masks[];
 
 // ---- sparse bit vectors (src/bitvect) ----
 
-tagSBV *__fastcall SbvAlloc(tagBV *bv)
+__declspec(noinline) tagSBV *__fastcall SbvAlloc(tagBV *bv)
 {
     int pool = bv->pool;
     tagSBV *node = tls_8.pools.first[pool];
@@ -137,21 +138,22 @@ static __forceinline tagSBV *insertAfter(tagBV *bv, tagSBV *prev, tagSBV *node)
     return node;
 }
 
-static __forceinline tagSBV *AllocNodeInl(tagBV *bv)
+static __forceinline tagSBV *AllocNodeInl(ThreadState *state, tagBV *bv)
 {
-    tagSBV *node = tls_8.pools.first[bv->pool];
+    int pool = bv->pool;
+    tagSBV *node = state->pools.first[pool];
     if (node) {
-        tls_8.pools.first[bv->pool] = node->next;
+        state->pools.first[pool] = node->next;
     } else {
-        node = (tagSBV *)getmem(bv->pool, 10 * sizeof(tagSBV));
+        node = (tagSBV *)getmem(pool, 10 * sizeof(tagSBV));
         tagSBV *item = node + 1;
         tagSBV *end = node + 9;
-        tls_8.pools.first[bv->pool] = item;
+        state->pools.first[pool] = item;
         while (item < end) {
             item->next = item + 1;
             ++item;
         }
-        tls_8.pools.last[bv->pool] = end;
+        state->pools.last[pool] = end;
         end->next = 0;
     }
     node->firstBit = 0;
@@ -160,12 +162,12 @@ static __forceinline tagSBV *AllocNodeInl(tagBV *bv)
     return node;
 }
 
-tagSBV *__fastcall SbvAddNode(tagBV *bv, tagSBV *prev)
+__declspec(noinline) tagSBV *__fastcall SbvAddNode(tagBV *bv, tagSBV *prev)
 {
     return insertAfter(bv, prev, SbvAlloc(bv));
 }
 
-void __fastcall SbvFreeNode(tagBV *bv, tagSBV *node)
+__declspec(noinline) void __fastcall SbvFreeNode(tagBV *bv, tagSBV *node)
 {
     int pool = bv->pool;
     tagSBV *prev = bv->head;
@@ -184,7 +186,7 @@ void __fastcall SbvFreeNode(tagBV *bv, tagSBV *node)
     tls_8.pools.last[pool] = node;
 }
 
-void __fastcall SbvFreeList(tagBV *bv)
+__declspec(noinline) void __fastcall SbvFreeList(tagBV *bv)
 {
     if (bv->head) {
         int pool = bv->pool;
@@ -202,7 +204,7 @@ void __fastcall SbvFreeList(tagBV *bv)
     }
 }
 
-void __fastcall SbvCopy(tagBV *dst, tagBV *src)
+__declspec(noinline) void __fastcall SbvCopy(tagBV *dst, tagBV *src)
 {
     tagSBV *s = src->head;
     tagSBV *p = dst->head;
@@ -212,7 +214,7 @@ void __fastcall SbvCopy(tagBV *dst, tagBV *src)
             prev = p;
             p = p->next;
         } else {
-            prev = insertAfter(dst, prev, AllocNodeInl(dst));
+            prev = insertAfter(dst, prev, AllocNodeInl(&tls_8, dst));
         }
         prev->firstBit = s->firstBit;
         prev->bits = s->bits;
@@ -225,7 +227,7 @@ void __fastcall SbvCopy(tagBV *dst, tagBV *src)
     }
 }
 
-void __fastcall SbvMinus(tagBV *dst, tagBV *src)
+__declspec(noinline) void __fastcall SbvMinus(tagBV *dst, tagBV *src)
 {
     tagSBV *a = dst->head;
     tagSBV *b = src->head;
@@ -250,7 +252,7 @@ void __fastcall SbvMinus(tagBV *dst, tagBV *src)
     }
 }
 
-void __fastcall SbvAnd(tagBV *dst, tagBV *src)
+__declspec(noinline) void __fastcall SbvAnd(tagBV *dst, tagBV *src)
 {
     tagSBV *b = src->head;
     tagSBV *a = dst->head;
@@ -287,7 +289,7 @@ void __fastcall SbvAnd(tagBV *dst, tagBV *src)
     }
 }
 
-void __fastcall SbvOr(tagBV *dst, tagBV *src)
+__declspec(noinline) void __fastcall SbvOr(tagBV *dst, tagBV *src)
 {
     if (!dst->head) {
         SbvCopy(dst, src);
@@ -325,7 +327,7 @@ void __fastcall SbvOr(tagBV *dst, tagBV *src)
     }
 }
 
-unsigned char __fastcall SbvCmp(tagBV *a, tagBV *b)
+__declspec(noinline) unsigned char __fastcall SbvCmp(tagBV *a, tagBV *b)
 {
     tagSBV *right = b->head;
     for (tagSBV *left = a->head; left; left = left->next) {
@@ -336,7 +338,7 @@ unsigned char __fastcall SbvCmp(tagBV *a, tagBV *b)
     return right == 0;
 }
 
-void __fastcall SbvSetAll(tagBV *bv, unsigned long count)
+__declspec(noinline) void __fastcall SbvSetAll(tagBV *bv, unsigned long count)
 {
     unsigned long words = (count + 63) >> 6;
     tagSBV *node = bv->head;
@@ -374,7 +376,7 @@ tagBV *__fastcall BvAllocPbv(tagMEMPOOL pool)
     return bv;
 }
 
-void __fastcall SbvFree(tagBV *bv)
+__declspec(noinline) void __fastcall SbvFree(tagBV *bv)
 {
     if (bv) {
         SbvFreeList(bv);
@@ -385,13 +387,14 @@ void __fastcall SbvFree(tagBV *bv)
 }
 
 // ---- inline copies for the sites the original's profile inlined ----
+// They take the thread state from the caller, which looks it up once.
 
-static __forceinline tagBV *BvAllocPbvInl(tagMEMPOOL pool)
+static __forceinline tagBV *BvAllocPbvInl(ThreadState *state, tagMEMPOOL pool)
 {
-    tagBV *bv = tls_8.pools.vectors[pool];
+    tagBV *bv = state->pools.vectors[pool];
     if (!bv)
         return (tagBV *)getmem(pool, sizeof(tagBV));
-    tls_8.pools.vectors[pool] = bv->nextFree;
+    state->pools.vectors[pool] = bv->nextFree;
     bv->head = 0;
     return bv;
 }
@@ -421,7 +424,28 @@ static __forceinline void SbvMinusInl(tagBV *dst, tagBV *src)
     }
 }
 
-static __forceinline void SbvCopyInl(tagBV *dst, tagBV *src)
+static __forceinline void SbvFreeNodeInl(ThreadState *state, tagBV *bv, tagSBV *node)
+{
+    int pool = bv->pool;
+    tagSBV *prev = bv->head;
+    while (prev && prev->next != node)
+        prev = prev->next;
+    if (prev)
+        prev->next = node->next;
+    else
+        bv->head = node->next;
+
+    node->next = 0;
+    if (state->pools.first[pool])
+        state->pools.last[pool]->next = node;
+    else
+        state->pools.first[pool] = node;
+    state->pools.last[pool] = node;
+}
+
+// `alloc`: the new node's allocation is in line, else SbvAddNode is called. `release`: the same for SbvFreeNode.
+template <bool alloc, bool release>
+static __forceinline void SbvCopyInl(ThreadState *state, tagBV *dst, tagBV *src)
 {
     tagSBV *s = src->head;
     tagSBV *p = dst->head;
@@ -430,8 +454,10 @@ static __forceinline void SbvCopyInl(tagBV *dst, tagBV *src)
         if (p) {
             prev = p;
             p = p->next;
+        } else if (alloc) {
+            prev = insertAfter(dst, prev, AllocNodeInl(state, dst));
         } else {
-            prev = insertAfter(dst, prev, AllocNodeInl(dst));
+            prev = SbvAddNode(dst, prev);
         }
         prev->firstBit = s->firstBit;
         prev->bits = s->bits;
@@ -439,7 +465,10 @@ static __forceinline void SbvCopyInl(tagBV *dst, tagBV *src)
     }
     while (p) {
         tagSBV *next = p->next;
-        SbvFreeNode(dst, p);
+        if (release)
+            SbvFreeNodeInl(state, dst, p);
+        else
+            SbvFreeNode(dst, p);
         p = next;
     }
 }
@@ -447,7 +476,7 @@ static __forceinline void SbvCopyInl(tagBV *dst, tagBV *src)
 static __forceinline void SbvOrInl(tagBV *dst, tagBV *src)
 {
     if (!dst->head) {
-        SbvCopyInl(dst, src);
+        SbvCopy(dst, src);
         return;
     }
     tagSBV **link = &dst->head;
@@ -465,9 +494,12 @@ static __forceinline void SbvOrInl(tagBV *dst, tagBV *src)
                 node->firstBit = base;
                 *link = node;
                 p = node;
+                p->bits |= s->bits;
+                s = s->next;
+            } else {
+                p->bits |= s->bits;
+                s = s->next;
             }
-            p->bits |= s->bits;
-            s = s->next;
         }
         link = &p->next;
         p = *link;
@@ -490,20 +522,22 @@ static __forceinline unsigned char SbvCmpInl(tagBV *a, tagBV *b)
             return 0;
         right = right->next;
     }
-    return right == 0;
+    if (right)
+        return 0;
+    return 1;
 }
 
-static __forceinline void SbvFreeListInl(tagBV *bv)
+static __forceinline void SbvFreeListInl(ThreadState *state, tagBV *bv)
 {
     if (bv->head) {
         int pool = bv->pool;
-        if (tls_8.pools.first[pool])
-            tls_8.pools.last[pool]->next = bv->head;
+        if (state->pools.first[pool])
+            state->pools.last[pool]->next = bv->head;
         else
-            tls_8.pools.first[pool] = bv->head;
+            state->pools.first[pool] = bv->head;
         for (tagSBV *node = bv->head; node; node = node->next) {
             if (!node->next) {
-                tls_8.pools.last[pool] = node;
+                state->pools.last[pool] = node;
                 break;
             }
         }
@@ -517,20 +551,25 @@ static __forceinline void SbvCalcDataFlow(tagBV *out, tagBV *gen, tagBV *in, tag
                                           unsigned char *changed)
 {
     if (!*changed) {
+        ThreadState *state = &tls_8;
         int pool = out->pool;
-        tagBV *old = BvAllocPbvInl((tagMEMPOOL)pool);
+        tagBV *old = BvAllocPbvInl(state, (tagMEMPOOL)pool);
         old->pool = pool;
-        SbvCopyInl(old, out);
-        SbvCopyInl(out, in);
+        SbvCopyInl<true, false>(state, old, out);
+        SbvCopyInl<false, true>(state, out, in);
         SbvMinusInl(out, kill);
         SbvOrInl(out, gen);
-        *changed = !SbvCmpInl(out, old);
-        SbvFreeListInl(old);
+        if (SbvCmpInl(out, old))
+            *changed = 0;
+        else
+            *changed = 1;
+        SbvFreeListInl(state, old);
         pool = old->pool;
-        old->nextFree = tls_8.pools.vectors[pool];
-        tls_8.pools.vectors[pool] = old;
+        old->nextFree = state->pools.vectors[pool];
+        state->pools.vectors[pool] = old;
     } else {
-        SbvCopyInl(out, in);
+        ThreadState *state = &tls_8;
+        SbvCopyInl<true, true>(state, out, in);
         SbvMinusInl(out, kill);
         SbvOrInl(out, gen);
     }
@@ -550,13 +589,14 @@ static __forceinline void GdfUpdateAvail(tagBLOCK *block, unsigned char *changed
     SbvCalcDataFlow(g->availOut, g->availGen, g->availIn, g->availKill, changed);
 }
 
-// @ 0x100d5210 open 91% inline: the profile-driven inlining of the Sbv library is reproduced by hand (SbvCalcDataFlow, SbvOr, SbvMinus, SbvCmp, SbvFreeList, BvAllocPbv and the copy's node allocation all inline, SbvCopy/SbvAnd in the predecessor loop and SbvAlloc inside SbvOr stay calls); the frame is 0x30 against the original's 0x34 and the block layout follows the profile
+// @ 0x100d5210 open 93% regalloc: calls and inlined helpers are those of the original; left are registers, stack slots and block order. The original looks up the thread block once in the branch with the copy of the old set and at each use (SbvAlloc, SbvFreeNode) in the other; guessed profiles for the function and its helpers (c2force counts, about 5000 tried by search) bring the hot path close but give neither its registers nor its slots
 void __fastcall GdfCalcAvail(tagBLOCK *first, tagBLOCK *last)
 {
-    tagBLOCK *b, *end = last->next;
+    tagBLOCK *b;
     tagEDGE *e;
     unsigned char changed;
 
+    tagBLOCK *end = last->next;
     for (b = first; b != end; b = b->next) {
         if (b->loop && !(b->loop->flags & 1)) {
             for (e = b->succs; e; e = e->next_succ) {
@@ -568,8 +608,9 @@ void __fastcall GdfCalcAvail(tagBLOCK *first, tagBLOCK *last)
         }
     }
     do {
+        tagBLOCK *stop = last->next;            // read again in every round, as the original does
         changed = 0;
-        for (b = first; b != end; b = b->next)
+        for (b = first; b != stop; b = b->next)
             GdfUpdateAvail(b, &changed);
     } while (changed);
 }

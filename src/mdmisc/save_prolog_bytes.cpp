@@ -55,7 +55,9 @@ static __forceinline int IsMemory(unsigned char kind)
     return mask;
 }
 
-// @ 0x100489b0 open 97% regalloc: byte-exact but for a second `xor edx, edx` in front of the copy and of MakeEa, with the profile `counts entry=1000 fill L8#1=99/1 L18#1=99/1 L27#1=99/1`, `speed off` and `reg own ecx`: the original keeps the zero of log2 in edx for all three. `reg k0 edx` with `recalc k0 off` does not give that
+// The original holds one zero in edx for log2, for the copy's pool and for MakeEa's missing symbol, so both calls are
+// given log2.
+// @ 0x100489b0 forced counts entry=1000 fill L8#1=99/1 L18#1=99/1 L27#1=99/1; speed off; reg own ecx; copyprop L9#2 off; copyprop L19#6 off
 int __fastcall MdmSavePrologBytes(tagFUNC *func, Tuple *t, Tuple *leaf, Tuple *, unsigned long reg, long delta,
                                   int isSrc)
 {
@@ -66,7 +68,7 @@ int __fastcall MdmSavePrologBytes(tagFUNC *func, Tuple *t, Tuple *leaf, Tuple *,
     Tuple *by;
     int log2 = 0;
     if (IsMemory(leaf->kind)) {
-        by = Tuple::Copy(leaf, MEMPOOL_DEFAULT);
+        by = Tuple::Copy(leaf, (tagMEMPOOL)log2);
         by->src = Tuple::Copy(base, MEMPOOL_DEFAULT);
         by->src->operandFlags |= 0x40;
         Tuple *own = by->src;
@@ -76,7 +78,7 @@ int __fastcall MdmSavePrologBytes(tagFUNC *func, Tuple *t, Tuple *leaf, Tuple *,
     } else {
         tagSYM *sym = leaf->sym;
         if (t->opcode == 0x114) {
-            by = Tuple::MakeEa(0x4fe, g_103fa808, 0, displacement, base, 0);
+            by = Tuple::MakeEa(0x4fe, g_103fa808, (tagSYM *)log2, displacement, base, 0);
         } else {
             for (unsigned size = leaf->type.bits; size >>= 1; )
                 log2++;

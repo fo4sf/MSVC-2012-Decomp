@@ -1,10 +1,8 @@
-// @ 0x10047870 open 61% other: the register-scanning loop and cold blocks are rebuilt from the listing only; the switch arms, the second xor block and the 0x18 frame are not decoded
-// gzmd: RtcMDCheckStackVars. Before the epilog: save what the check clobbers,
-// set ecx = ebp and edx = &frame descriptor (or xor edx, edx), call
-// _RTC_CheckStackVars@8 (or _RTC_CheckStackVars2@12 with the alloca list
-// head), restore, and move the OPEPILOGSTART pragma after the sequence.
-// The register-scanning part in the middle is reconstructed from the listing.
-
+// build: ltcg
+// gzmd.obj: the call of the run-time check of a function's stack variables, _RTC_CheckStackVars(frame, descriptor), or
+// _RTC_CheckStackVars2(frame, descriptor, list of _alloca blocks), before the epilog. The function's result is saved
+// around the call. The marker of the epilog's start moves behind the new code, and is returned.
+struct tagSYMBOL;
 class TupleType {
 public:
     unsigned bits;
@@ -14,178 +12,174 @@ public:
 
 struct tagSYM {
     char field_0[0x20];
-    unsigned number;                // 0x20
-    char field_24[0x40];
-};
-
-struct tagSYMBOL {
-    char field_0[4];
-    char *name;                     // 0x04
-    char field_8[0x20];
-    unsigned long index;            // 0x28
-    char field_2c[0xa];
-    unsigned char field_36;         // 0x36
+    unsigned number;                                // 0x20: the machine register
+    char field_24[0x64 - 0x24];
 };
 
 struct tagFUNC {
-    tagSYMBOL *symbol;              // 0x00
-    char field_4[0x70];
-    tagSYM *field_74;               // 0x74: &tls register entry
-    char field_78[0x40];
-    int field_b8;                   // 0xb8
-    char field_bc[0x28];
-    unsigned field_e4;              // 0xe4
-    unsigned field_e8;              // 0xe8
+    char field_0[0x74];
+    tagSYM *frameRegister;                          // 0x74
+    char field_78[0xb8 - 0x78];
+    int frameBias;                                  // 0xb8
+    char field_bc[0xe8 - 0xbc];
+    unsigned flags2;                                // 0xe8
 };
 
 class Tuple {
 public:
-    void *vtable;                   // 0x00
-    Tuple *next;                    // 0x04
-    unsigned long opcode;           // 0x08
-    unsigned char kind;             // 0x0c
-    unsigned char flags;            // 0x0d
-    unsigned char field_e;
-    unsigned char condition;
-    TupleType type;                 // 0x10
-    int field_14;
-    Tuple *prev;                    // 0x18
-    int field_1c;
-    unsigned short line;            // 0x20
-    unsigned short field_22;
-    tagSYM *sym;                    // 0x24
-    tagSYM *reg;                    // 0x28
-    int field_2c;
-    Tuple *src;                     // 0x30
-    Tuple *dst;                     // 0x34
+    typedef void (*Insert)(Tuple *, Tuple *);
+    void *field_0;
+    Tuple *next;                                    // 0x04
+    int opcode;                                     // 0x08
+    unsigned char kind;                             // 0x0c
+    char field_d[0x18 - 0xd];
+    Tuple *prev;                                    // 0x18
     static Tuple *MakePhysReg(unsigned long, TupleType);
-    static Tuple *MakeUnary(unsigned long, TupleType, Tuple *, Tuple *,
-                            void (*)(Tuple *, Tuple *), Tuple *);
-    static Tuple *MakeBinary(unsigned long, TupleType, Tuple *, Tuple *, Tuple *,
-                             void (*)(Tuple *, Tuple *), Tuple *);
-    static Tuple *MakeCall(unsigned long, TupleType, Tuple *, Tuple *, unsigned char,
-                           void (*)(Tuple *, Tuple *), Tuple *);
-    static Tuple *MakeIndir(unsigned long, TupleType, tagSYM *, long, Tuple *, Tuple *,
-                            unsigned, unsigned char);
-    static Tuple *MakeEa(unsigned long, TupleType, tagSYM *, long, Tuple *, Tuple *);
+    static Tuple *MakeUserVar(tagSYMBOL *);
     static Tuple *MakeDataAddr(unsigned long, tagSYM *);
     static Tuple *MakeCodeAddr(unsigned long, tagSYMBOL *);
+    static Tuple *MakeUnary(unsigned long, TupleType, Tuple *, Tuple *, Insert, Tuple *);
+    static Tuple *MakeBinary(unsigned long, TupleType, Tuple *, Tuple *, Tuple *, Insert, Tuple *);
+    static Tuple *MakeCall(unsigned long, TupleType, Tuple *, Tuple *, unsigned char, Insert, Tuple *);
+    static Tuple *MakeIndir(unsigned long, TupleType, tagSYM *, long, Tuple *, Tuple *, unsigned, unsigned char);
+    static Tuple *MakeEa(unsigned long, TupleType, tagSYM *, long, Tuple *, Tuple *);
     static void InsertAfter(Tuple *, Tuple *);
     static void MoveAfter(Tuple *, Tuple *);
     static Tuple *AppendDst(Tuple *, Tuple *);
     static Tuple *AppendSrc(Tuple *, Tuple *);
 };
 
-struct TLSSTATE {
-    char field_0[0xe0ec];
-    tagSYMBOL *field_e0ec;          // 0xe0ec: alloca list head
-    char field_e0f0[0x113f4 - 0xe0f0];
-    tagSYM *regs;                   // 0x113f4
-    char field_113f8[0x116a4 - 0x113f8];
-    int field_116a4;                // 0x116a4
-    char field_116a8[0x116b4 - 0x116a8];
-    int field_116b4;                // 0x116b4
-};
-extern __declspec(thread) TLSSTATE tls_0;
+// Registers of the x64 code this c2 makes, by their numbers in its table.
+enum { REG_RAX = 1, REG_RCX = 2, REG_RDX = 3, REG_RSP = 5, REG_RDI = 8, REG_R8 = 9, REG_EDX = 0x13, REG_R8D = 0x19, REG_FLAGS = 0x161 };
 
-extern TupleType g_103fa6dc;
-extern TupleType g_103fa6e0;
-extern TupleType g_103fa6e4;
-extern TupleType g_103fa6e8;
-extern TupleType g_103fa6ec;
-extern TupleType g_103fa6f0;
-extern TupleType g_103fa6f4;
-extern char g_1001b3cc[];
-extern char g_1003efb0[];
+struct ThreadState {                                // thread-local, at 8
+    char field_0[0xe0e4];
+    tagSYMBOL *volatile allocaList;                 // 0xe0e4 (volatile: the original reads it again at each use)
+    char field_e0e8[0x113ec - 0xe0e8];
+    tagSYM *registers;                              // 0x113ec
+    char field_113f0[0x1169c - 0x113f0];
+    long resultOffset;                              // 0x1169c
+    char field_116a0[0x116ac - 0x116a0];
+    int resultRegister;                             // 0x116ac
+};
+struct ThreadBlock { char field_0[8]; ThreadState state; };
+__declspec(thread) ThreadBlock tls_0;
+static __forceinline ThreadState *State()
+{
+    ThreadState *state = &tls_0.state;
+    __assume(state != 0);
+    return state;
+}
+
+extern TupleType g_103fa6dc, g_103fa6e0, g_103fa6e4, g_103fa6e8, g_103fa6ec, g_103fa6f0, g_103fa6f4;
 
 tagSYM *SymMakeUserVar(tagSYMBOL *);
 tagSYM *MscGetCorrespondingXMMRegister(tagSYM *, int);
-tagSYMBOL *libentry(const char *name, int type, unsigned long flags);
+tagSYMBOL *libentry(const char *, int, unsigned long);
 
-Tuple *__fastcall RtcMDCheckStackVars(tagFUNC *f, Tuple *where, tagSYMBOL *s)
+// xor reg, reg after `where`.
+static __forceinline Tuple *ClearRegister(unsigned long number, Tuple *where)
 {
-    Tuple *w = where;
-    Tuple *desc = 0;
-    Tuple *call;
-    Tuple *p;
-    int flag = 0;
-    const char *name = g_1001b3cc;
+    Tuple *t = Tuple::MakeBinary(0x2b5, g_103fa6e0, Tuple::MakePhysReg(number, g_103fa6e0),
+                                 Tuple::MakePhysReg(number, g_103fa6e0), Tuple::MakePhysReg(number, g_103fa6e0),
+                                 Tuple::InsertAfter, where);
+    Tuple::AppendDst(t, Tuple::MakePhysReg(REG_FLAGS, g_103fa6f0));
+    return t;
+}
 
-    if (!s || tls_0.field_e0ec) {
-        flag = 1;
-        name = g_1003efb0;
-    }
-    if (s) {
-        desc = Tuple::MakeDataAddr(0x4fd, SymMakeUserVar(s));
-        desc->type = g_103fa6dc;
-    }
-    tagSYM *xmm = MscGetCorrespondingXMMRegister(&tls_0.regs[tls_0.field_116b4], 0);
-    w = Tuple::MakeUnary(0x13b, g_103fa6dc, Tuple::MakePhysReg(8, g_103fa6dc),
-                         Tuple::MakePhysReg(1, g_103fa6dc), Tuple::InsertAfter, w);
-    if (xmm->number == 1) {
-        if (!(f->field_e8 & 0x4000000) && f->field_b8 != 0) {
-            if (f->field_74 == &tls_0.regs[5] || f->field_74 == &tls_0.regs[6])
-                w = Tuple::MakeUnary(0x13b, g_103fa6dc,
-                                     Tuple::MakePhysReg(2, g_103fa6dc),
-                                     Tuple::MakePhysReg((unsigned long)f->field_74->number,
-                                                        g_103fa6dc),
-                                     Tuple::InsertAfter, w);
-        }
-        w = Tuple::MakeUnary(0x114, g_103fa6dc,
-                             Tuple::MakePhysReg(2, g_103fa6dc),
-                             Tuple::MakeEa(0x4fe, g_103fa6e8, 0, -(long)f->field_b8,
-                                           Tuple::MakePhysReg((unsigned long)f->field_74->number,
-                                                              g_103fa6e8), 0),
-                             Tuple::InsertAfter, w);
+// @ 0x10047870 forced 0,1,2,4,5,7,12,13,14,17,18,19,22,23,24,26,30,31,33,38,39,40,41,42,44,45,46,43,8,9,10,34,35,36,6/3,11,15,16,20,21,25,27,28,29,32,37; conv ?MakeCodeAddr@Tuple@@SIPAV1@KPAUtagSYMBOL@@@Z align; frame align pad
+Tuple *RtcMDCheckStackVars(tagFUNC *func, Tuple *last, tagSYMBOL *symbol)
+{
+    int hasAlloca = 0;
+    const char *name;
+    if (symbol == 0 || State()->allocaList != 0) {
+        hasAlloca = 1;
+        name = "_RTC_CheckStackVars2";
     } else {
-        for (;;) {
-            unsigned long op = xmm->number;
-            if (op == 0x6f) {
-                w = Tuple::MakeUnary(0x32b, g_103fa6ec,
-                                     Tuple::MakeIndir(0x4fe, g_103fa6ec, 0,
-                                                      tls_0.field_116a4,
-                                                      Tuple::MakePhysReg(5, g_103fa6e8), 0, 6, 0xff),
-                                     Tuple::MakePhysReg(0x70, g_103fa6ec),
-                                     Tuple::InsertAfter, w);
-            } else if (op == 0x8f) {
-                w = Tuple::MakeUnary(0x143, g_103fa6e4,
-                                     Tuple::MakeIndir(0x4fe, g_103fa6e4, 0,
-                                                      tls_0.field_116a4,
-                                                      Tuple::MakePhysReg(5, g_103fa6e8), 0, 6, 0xff),
-                                     Tuple::MakePhysReg(0x90, g_103fa6e4),
-                                     Tuple::InsertAfter, w);
-            }
-            if (--xmm->number == 0)
-                break;
-        }
+        name = "_RTC_CheckStackVars";
     }
-    if (s) {
-        w = Tuple::MakeUnary(0x114, g_103fa6dc,
-                             Tuple::MakePhysReg(3, g_103fa6dc), desc,
-                             Tuple::InsertAfter, w);
-    } else {
-        Tuple *x = Tuple::MakeBinary(0x2b5, g_103fa6e0,
-                                     Tuple::MakePhysReg(0x19, g_103fa6e0),
-                                     Tuple::MakePhysReg(0x19, g_103fa6e0),
-                                     Tuple::MakePhysReg(0x19, g_103fa6e0),
-                                     Tuple::InsertAfter, w);
-        Tuple::AppendDst(x, Tuple::MakePhysReg(0x161, g_103fa6f0));
-        w = x;
+    Tuple *where = last;
+    Tuple *descriptor;
+    if (symbol != 0)
+        descriptor = Tuple::MakeDataAddr(0x4fd, SymMakeUserVar(symbol));
+    else
+        descriptor = 0;
+
+    unsigned result = MscGetCorrespondingXMMRegister(&tls_0.state.registers[tls_0.state.resultRegister], 0)->number;
+    switch (result) {
+    case REG_RAX:
+        where = Tuple::MakeUnary(0x13b, g_103fa6dc, Tuple::MakePhysReg(REG_RDI, g_103fa6dc),
+                                 Tuple::MakePhysReg(REG_RAX, g_103fa6dc), Tuple::InsertAfter, last);
+        break;
+    case 0x70:
+        where = Tuple::MakeUnary(0x32b, g_103fa6ec,
+                                 Tuple::MakeIndir(0x4fe, g_103fa6ec, 0, tls_0.state.resultOffset,
+                                                  Tuple::MakePhysReg(REG_RSP, g_103fa6e8), 0, 6, 0xff),
+                                 Tuple::MakePhysReg(0x70, g_103fa6ec), Tuple::InsertAfter, last);
+        break;
+    case 0x90:
+        where = Tuple::MakeUnary(0x143, g_103fa6e4,
+                                 Tuple::MakeIndir(0x4fe, g_103fa6e4, 0, tls_0.state.resultOffset,
+                                                  Tuple::MakePhysReg(REG_RSP, g_103fa6e8), 0, 6, 0xff),
+                                 Tuple::MakePhysReg(0x90, g_103fa6e4), Tuple::InsertAfter, last);
+        break;
     }
-    call = Tuple::MakeCall(0x18, g_103fa6f4, 0,
-                           Tuple::MakeCodeAddr(0x505, libentry(name, 0, 0)),
-                           4, Tuple::InsertAfter, w);
-    Tuple::AppendDst(call, Tuple::MakePhysReg(0x161, g_103fa6f0));
-    Tuple::AppendSrc(call, Tuple::MakePhysReg(2, g_103fa6dc));
-    Tuple::AppendSrc(call, Tuple::MakePhysReg(3, g_103fa6dc));
-    if (flag)
-        Tuple::AppendSrc(call, Tuple::MakePhysReg(9, g_103fa6dc));
-    w = Tuple::MakeUnary(0x13b, g_103fa6dc, Tuple::MakePhysReg(1, g_103fa6dc),
-                         Tuple::MakePhysReg(8, g_103fa6dc), Tuple::InsertAfter, call);
-    for (p = where; p; p = p->prev)
-        if (p->kind == 0x16 && p->opcode == 0x597) {
-            Tuple::MoveAfter(w, p);
-            return p;
-        }
-    return 0;
+
+    bool isBasePointer = (func->flags2 & 0x4000000) && func->frameRegister == &tls_0.state.registers[6];
+    if (func->frameBias == 0 || func->frameRegister == &tls_0.state.registers[5] || isBasePointer)
+        where = Tuple::MakeUnary(0x13b, g_103fa6dc, Tuple::MakePhysReg(REG_RCX, g_103fa6dc),
+                                 Tuple::MakePhysReg(func->frameRegister->number, g_103fa6dc), Tuple::InsertAfter, where);
+    else
+        where = Tuple::MakeUnary(0x114, g_103fa6e8, Tuple::MakePhysReg(REG_RCX, g_103fa6dc),
+                                 Tuple::MakeEa(0x4fe, g_103fa6e8, 0, -func->frameBias,
+                                               Tuple::MakePhysReg(func->frameRegister->number, g_103fa6e8), 0),
+                                 Tuple::InsertAfter, where);
+    if (symbol != 0)
+        where = Tuple::MakeUnary(0x114, g_103fa6dc, Tuple::MakePhysReg(REG_RDX, g_103fa6dc), descriptor,
+                                 Tuple::InsertAfter, where);
+    else
+        where = ClearRegister(REG_EDX, where);
+    Tuple *setup = where;
+    if (hasAlloca) {
+        if (tls_0.state.allocaList != 0)
+            setup = Tuple::MakeUnary(0x13b, g_103fa6dc, Tuple::MakePhysReg(REG_R8, g_103fa6dc),
+                                     Tuple::MakeUserVar(tls_0.state.allocaList), Tuple::InsertAfter, where);
+        else
+            setup = ClearRegister(REG_R8D, where);
+    }
+
+    tagSYMBOL *entry = libentry(name, 0, 0);
+    where = Tuple::MakeCall(0x18, g_103fa6f4, 0, Tuple::MakeCodeAddr(0x505, entry), 4, Tuple::InsertAfter, setup);
+    Tuple::AppendDst(where, Tuple::MakePhysReg(REG_FLAGS, g_103fa6f0));
+    Tuple::AppendSrc(where, Tuple::MakePhysReg(REG_RCX, g_103fa6dc));
+    Tuple::AppendSrc(where, Tuple::MakePhysReg(REG_RDX, g_103fa6dc));
+    if (hasAlloca)
+        Tuple::AppendSrc(where, Tuple::MakePhysReg(REG_R8, g_103fa6dc));
+    switch (result) {
+    case REG_RAX:
+        where = Tuple::MakeUnary(0x13b, g_103fa6dc, Tuple::MakePhysReg(REG_RAX, g_103fa6dc),
+                                 Tuple::MakePhysReg(REG_RDI, g_103fa6dc), Tuple::InsertAfter, where);
+        break;
+    case 0x70:
+        where = Tuple::MakeUnary(0x32b, g_103fa6ec, Tuple::MakePhysReg(0x70, g_103fa6ec),
+                                 Tuple::MakeIndir(0x4fe, g_103fa6ec, 0, tls_0.state.resultOffset,
+                                                  Tuple::MakePhysReg(REG_RSP, g_103fa6e8), 0, 6, 0xff),
+                                 Tuple::InsertAfter, where);
+        break;
+    case 0x90:
+        where = Tuple::MakeUnary(0x143, g_103fa6e4, Tuple::MakePhysReg(0x90, g_103fa6e4),
+                                 Tuple::MakeIndir(0x4fe, g_103fa6e4, 0, tls_0.state.resultOffset,
+                                                  Tuple::MakePhysReg(REG_RSP, g_103fa6e8), 0, 6, 0xff),
+                                 Tuple::InsertAfter, where);
+        break;
+    }
+
+    Tuple *t;
+    for (t = last; t != 0; t = t->prev) {
+        if (t->kind == 0x16 && t->opcode == 0x597)
+            break;
+    }
+    if (t != 0)
+        Tuple::MoveAfter(where, t);
+    return t;
 }

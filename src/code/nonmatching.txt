@@ -1,5 +1,6 @@
 # whole bodies, not byte-exact: va  state  note   (tools/manifests.py)
 100c0f50  open  -
+100c2d20  open  76% other: whole body. The original is profiled code with 872 bytes moved away. A guessed profile (speed off, counts for this function and its inlined helpers) brings back the shape, but the registers still differ: rex stays in its stack byte and cl, `size` in edx, and the thread's block is taken before the call of get_mod
 100c36d0  open  46% other: ported from the 2005 immed (code.c) with the 2012 opcode numbers (+0x282) and thread-state fields; the 2012-specific case bodies, the second opcode switch and the fixup dispatch are only partly recovered. The original frame is 8-aligned (and esp,-8) which changes every local access; force frame align on.
 100c3d80  open  91% regalloc: the original copies the current function from eax to ebx in one branch and to edi in the other, and reads its field_58 again
 10250920  open  95% other: the type test loads the word and masks with 0xfff in eax (and cx, ax) where the original masks the memory operand (mov ecx, 0xfff; and cx, [mem])

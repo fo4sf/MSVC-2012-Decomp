@@ -25,7 +25,7 @@ __declspec(noinline) bool VECT_IsMemoryOperation(Tuple *t)
 }
 
 
-// @ 0x101e7ef0 open
+// @ 0x101e7ef0 exact
 int __fastcall sub_101e7ef0(tagFUNC *func, Tuple *loop)
 {
     VectState *state = &AllThreadData.state;
@@ -35,7 +35,9 @@ int __fastcall sub_101e7ef0(tagFUNC *func, Tuple *loop)
     DoLoop *info = (DoLoop *)loop->field_3c;
     if (info->field_b3)
         return 0x29;
-    if (info->field_c2 || info->field_c1)
+    if (info->field_c2)
+        return 0x2a;
+    if (info->field_c1)
         return 0x2a;
     if (info->field_b1)
         return 0;

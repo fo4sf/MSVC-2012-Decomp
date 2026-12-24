@@ -14,23 +14,20 @@
 100d0ba0  open  89% layout: intrinsic source recursion and the restrict checks have different placement
 100d0d40  open  87% frame: 0x44 vs 0x48. Padding and dropping the unused callee argument still leave a shared zero in ebx and different summary dispatch.
 100d1330  open  87% layout: argument loops and safe global fallback have different block order
-100d1a70  open  92% regalloc: the saved defs pointer reloads at the loop latch and after the managed-intrinsic test
 100d1bc0  open  87% layout: the managed intrinsic and nested operand cases are split into cold blocks
 100d3150  open  86% layout: alias counts and the two symbol allocation paths diverge in block order
-100d3340  open  69% inline: SymReachingDefs and the SBV create/free helpers are inlined in the original (LTCG) but called in ours, so the body is ~270 bytes short; registers and block order differ too
+100d3340  open  88% frame: from shares the home of bv with many in the original, and the address of the thread state is computed once and kept in [ebp-0x10]; with frame align pad the other slots agree; then block order
 100ddb70  open  85% layout: nested operand dispatch and shared false returns differ in the overlay and register paths
-100de090  open  90% layout: the kind switch and the three membership walks are ordered differently
+100de090  open  92% layout: with a measured profile, 2 registers and the block order forced only the padding differs: ours aligns the walk that tests tls_0.first and not the one over case 4
 100de1f0  open  81% regalloc: the sparse word search spills its base and link pointer, and the loop is rotated to a bottom test
-100de4f0  open  79% layout: bit intersection and field comparisons have different block order and cold splitting
-100e1a00  open  90% regalloc: the member index spills across getmem and the two symbol table loads are folded together
+100de4f0  open  84% layout: field comparison and field lookups moved away; a is in ebx in the original, in edi in ours, and the loop over the bits differs
 100e4610  open  86% regalloc: the build saves both blocks at entry and spills the first base. The original delays the second block load and the edi save until it needs the adjusted offsets.
-10103220  open  92% layout: slot recycling and default PAS assignment
+10103220  open  93% regalloc: padding, and the first set stays in eax beside its copy in edi; with frame align pad and copyprop L7#2 off all that differs besides block order is the second read of firstSet, which the original does after the loop and this inside it. Read after the loop (do-while, assumes, inlined helper, counts), both copies share edi
+1010be60  open  88% regalloc: with t, next and src forced to esi, ebx and edi the flow graph is the original's but for one copied `noThrow = 0` block; left are the spilled root and symbol of CanBeRestrict, stack slots and the order of a few loads
 1017a100  open  85% regalloc: one reload is all that is left when frame align on, the block order, cse L6#4 and L6#5 off (both together, one alone does nothing), prev and op#1 in ecx, scope in ebx and the slots of outer and the thread base exchanged are forced: the original reloads edi (the thread base) at the end of both arms that used it for owner, this build once where they join
 10180d60  open  86% regalloc: the original keeps the current definition set in edi and reloads it on the back edge
-10189880  open  91% layout: tag eligibility tests and recursion over the definition vector branch differently
 1018acd0  open  91% regalloc: t is edi where the original has ebx (the operand cursor takes ebx), the scopes list is spilled, and the profile's cold blocks stand in line. Found on an earlier version (90%, ichxorya): a guessed profile (counts, main loop left unrotated by bi@9.0=0:0:0), speed off, scopes in ecx and depth in eax give the original's head and tail of the loop; the original loads last again only after the dst loop and after the call
 101a59b0  open  91% layout: block order follows the original profile; one extra stack slot and the intrinsic compare chain differ
 101a5d60  open  93% layout: block order and a few register picks follow the original profile
 101a7d60  open  85% layout: the original moves all the nonempty-list processing and the recursive tail into cold code
 101ab500  open  94% layout: the reverse walk, intrinsic tests and snapshot expansion have different block placement
-101cc630  open  93% regalloc: whole body (406B vs 411B); identical sub esp, 0x10 frame and logic except esi=0 hoisted above t1->dst check and ebx/edi swap across WalkAddSub

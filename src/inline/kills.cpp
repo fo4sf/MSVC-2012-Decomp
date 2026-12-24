@@ -1,64 +1,79 @@
-// Expression motion and instruction kill/reference analysis.
-#include "fleet/tuple_s012.h"
-#include "accessors.h"
+// Whether an instruction kills or uses an operand (inline.obj).
+#include "tuple.h"
 
-CHECKED_READ(field_24)
-CHECKED_READ(kind)
+// A symbol, as far as this file reads it.
+struct tagSYM {
+    TupleType type;
+    char field_4[4];
+    unsigned char storage;                          // 3, 4, 5, 6: not reachable through a pointer or by a call, unless flags says so
+    unsigned char flags;                            // 2: its address is taken
+    char field_a[2];
+    tagSYM *base;                                   // the symbol that this one is a part of
+    char field_10[0x14];
+    int size;                                       // 0x24
+    int offset;                                     // 0x28, in the base symbol
+};
 
-extern void __fastcall Unlink(Tuple *t);
-extern void __fastcall InsertBefore(Tuple *where, Tuple *t);
-extern Tuple *__fastcall MoveExprTuple(Tuple *a, Tuple *b);
-extern int __fastcall InstrKills(Tuple *a, Tuple *b);
-extern int __fastcall RecursiveInstrKills(Tuple *a, Tuple *b);
+enum { KIND_SYM = 2, KIND_INDIR = 6, KIND_CALL = 0xe, KIND_ASM = 0x12 };
 
-// @ 0x10197df0 open 65% layout: whole body present; the range-overlap and source-list probes live in the original's cold area
-int __fastcall InstrKillsOrRefs(Tuple *a, Tuple *b)
+// The kind of a tuple. The __assume, an assertion of the original in a release build, comes after the read: it keeps the
+// value in a register before the comparison.
+static __forceinline unsigned char KindOf(Tuple *t)
 {
-    if (Read_kind(b) != 2)
-        return 0;
-    Tuple *sym = (Tuple *)Read_field_24(b);
-    unsigned char ak = Read_kind(a);
-    if (ak == 0xe || ak == 0x12)
-        return 1;
-    Tuple *c = a->dst;
-    if (!c)
-        c = a->src;
-    while (c) {
-        unsigned char k = Read_kind(c);
-        if (k == 2) {
-            Tuple *d = (Tuple *)Read_field_24(c);
-            if (*(unsigned char *)((char *)d + 9) & 2)
-                return 1;
-            unsigned char q = *(unsigned char *)((char *)d + 8);
-            if (q == 3 || q == 4 || q == 5 || q == 6)
-                return 1;
-        }
-        c = c->next;
-    }
-    c = a->dst;
-    if (!c)
-        c = a->src;
-    while (c) {
-        unsigned char k = Read_kind(c);
-        if (k == 2) {
-            Tuple *d = (Tuple *)Read_field_24(c);
-            if (((Tuple *)Read_field_24(d)) == sym) {
-                if (d == sym)
-                    return 1;
-                long s1 = (long)((Tuple *)Read_field_24(sym)) + *(long *)((char *)sym + 0x28);
-                if (*(long *)((char *)d + 0x28) >= s1)
-                    return 1;
-                long s2 = (long)((Tuple *)Read_field_24(d)) + *(long *)((char *)d + 0x28);
-                if (*(long *)((char *)sym + 0x28) >= s2)
-                    return 1;
+    unsigned char kind = t->kind;
+    __assume(t != 0);
+    return kind;
+}
+
+// Whether an indirect reference or a call may touch the symbol.
+static __forceinline bool MayBeAliased(tagSYM *sym)
+{
+    if (sym->flags & 2)
+        return true;
+    unsigned char storage = sym->storage;
+    return !(storage == 3 || storage == 4 || storage == 5 || storage == 6);
+}
+
+static __forceinline bool Overlap(tagSYM *a, tagSYM *b)
+{
+    if (a->base != b->base)
+        return false;
+    if (a == b)
+        return true;
+    return a->offset < b->size + b->offset && b->offset < a->size + a->offset;
+}
+
+// @ 0x10197df0 forced 0,1,2,8,9,10,25,12,18,24,26,27,45,47,11,13,14,19,46,3,4,5,6,7,20,21,22,23/15,16,17,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44
+int __fastcall InstrKillsOrRefs(Tuple *instr, Tuple *operand)
+{
+    if (KindOf(operand) == KIND_SYM) {
+        tagSYM *sym = operand->sym;
+        if ((instr->kind == KIND_CALL || instr->kind == KIND_ASM) && MayBeAliased(sym))
+            return 1;
+        for (int i = 0; i < 2; i++) {
+            for (Tuple *t = i == 0 ? instr->dst : instr->src; t; t = t->next) {
+                if (t->kind == KIND_SYM) {
+                    if (Overlap(t->sym, sym))
+                        return 1;
+                } else if (t->kind == KIND_INDIR) {
+                    if (MayBeAliased(sym))
+                        return 1;
+                }
             }
-            unsigned char q = *(unsigned char *)((char *)sym + 8);
-            if (q == 3 || q == 4 || q == 5 || q == 6)
-                return 0;
         }
-        c = c->next;
+    } else {
+        if (instr->kind == KIND_CALL || instr->kind == KIND_ASM)
+            return 1;
+        for (int i = 0; i < 2; i++) {
+            for (Tuple *t = i == 0 ? instr->dst : instr->src; t; t = t->next) {
+                if (t->kind == KIND_SYM) {
+                    if (MayBeAliased(t->sym))
+                        return 1;
+                } else if (t->kind == KIND_INDIR) {
+                    return 1;
+                }
+            }
+        }
     }
     return 0;
 }
-
-int __fastcall RecursiveInstrKills(Tuple *t, Tuple *b);

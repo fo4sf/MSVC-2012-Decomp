@@ -1,170 +1,304 @@
-// @ 0x1018c350 open 68%
-// IdScopeManager::Emit (dbg.obj): writes the module's ID and scope debug
-// subsections (0xf6, 0xf7, 0xf8). Reconstructed from the disassembly; the
-// container types come from the public names the original calls.
 // build: /EHs-c- /GS /Ob1
-#include "pool.h"
-#include <vector>
-#include <map>
+// IdScopeManager::Emit (dbg.obj): writes the scope information of a module into its debug section: the lines of
+// the user-defined types (0xf6), the pairs of local and global ids (0xf8) and the ids that come from each other
+// module (0xf7).
+#include "buffer.h"
+#include <malloc.h>
+
+template<int Pool, class T> class UTCPoolAllocator;
+
+// The library's containers, as far as the function uses them. The original has the small members in line and calls
+// the others. The called ones have bodies here, simpler than the library's, where the compiler has to see that they
+// do not keep the address of an argument: that decides which locals share a stack slot.
+namespace std {
+template<class A, class B> struct pair {
+    A first;
+    B second;
+};
+template<class T> struct less;
+
+template<class T> struct _Simple_types { typedef T value_type; };
+template<class Types> class _Vector_val;
+template<class T> class _Vector_const_iterator;
+template<class T> class _Vector_iterator;
+template<class T> class _Vector_const_iterator<_Vector_val<_Simple_types<T> > > {
+public:
+    T *ptr;
+    __forceinline _Vector_const_iterator(T *p) : ptr(p) {}
+};
+template<class T> class _Vector_iterator<_Vector_val<_Simple_types<T> > >
+    : public _Vector_const_iterator<_Vector_val<_Simple_types<T> > > {
+public:
+    __forceinline _Vector_iterator(T *p) : _Vector_const_iterator<_Vector_val<_Simple_types<T> > >(p) {}
+};
+
+template<class T, class Alloc> class vector {
+    T *first, *last, *end_;
+public:
+    typedef _Vector_iterator<_Vector_val<_Simple_types<T> > > iterator;
+    typedef _Vector_const_iterator<_Vector_val<_Simple_types<T> > > const_iterator;
+    __forceinline vector() : first(0), last(0), end_(0) {}
+    explicit vector(unsigned);
+    vector(const vector &);
+    __forceinline ~vector() { _Tidy(); }
+    __forceinline iterator begin() { return iterator(first); }
+    __forceinline iterator end() { return iterator(last); }
+    __forceinline unsigned size() const { return last - first; }
+    __forceinline T &operator[](unsigned i) { return first[i]; }
+    __declspec(noinline) void push_back(const T &v)
+    {
+        _Reserve(1);
+        *last++ = v;
+    }
+    __declspec(noinline) void push_back(T &&v)
+    {
+        _Reserve(1);
+        *last++ = v;
+    }
+    template<class It> iterator insert(const_iterator, It, It);
+protected:
+    void _Tidy();
+    void _Reserve(unsigned);
+};
+
+template<class T> struct _Tree_simple_types { typedef T value_type; };
+template<class T> struct _Tree_node {
+    _Tree_node *left, *parent, *right;
+    char color, isNil;
+    T value;                                                    // 0x10
+};
+template<class Types> class _Tree_val {
+public:
+    typedef typename Types::value_type value_type;
+    typedef _Tree_node<value_type> Node;
+};
+struct _Iterator_base0 {};
+template<class Val, class Base = _Iterator_base0> class _Tree_unchecked_const_iterator {
+public:
+    typename Val::Node *node;
+    __forceinline _Tree_unchecked_const_iterator(typename Val::Node *n) : node(n) {}
+    __declspec(noinline) _Tree_unchecked_const_iterator &operator++()
+    {
+        if (!node->isNil) {
+            if (!node->right->isNil) {
+                node = node->right;
+                while (!node->left->isNil)
+                    node = node->left;
+            } else {
+                typename Val::Node *parent;
+                while (!(parent = node->parent)->isNil && node == parent->right)
+                    node = parent;
+                node = parent;
+            }
+        }
+        return *this;
+    }
+};
+template<class Val> class _Tree_const_iterator : public _Tree_unchecked_const_iterator<Val> {
+public:
+    __forceinline _Tree_const_iterator(typename Val::Node *n) : _Tree_unchecked_const_iterator<Val>(n) {}
+    __forceinline const typename Val::value_type &operator*() const { return this->node->value; }
+    __forceinline _Tree_const_iterator &operator++()
+    {
+        _Tree_unchecked_const_iterator<Val>::operator++();
+        return *this;
+    }
+    __declspec(noinline) bool operator==(const _Tree_const_iterator &o) const { return this->node == o.node; }
+    __declspec(noinline) bool operator!=(const _Tree_const_iterator &o) const { return !(*this == o); }
+};
+template<class Val> class _Tree_iterator : public _Tree_const_iterator<Val> {
+public:
+    __forceinline _Tree_iterator(typename Val::Node *n) : _Tree_const_iterator<Val>(n) {}
+    __forceinline typename Val::value_type *operator->() const { return &this->node->value; }
+};
+template<class K, class T, class Less, class Alloc, bool Multi> class _Tmap_traits {
+public:
+    typedef K key_type;
+    typedef pair<const K, T> value_type;
+    typedef _Tree_iterator<_Tree_val<_Tree_simple_types<value_type> > > iterator;
+};
+template<class K, class Less, class Alloc, bool Multi> class _Tset_traits {
+public:
+    typedef K key_type;
+    typedef K value_type;
+    typedef _Tree_const_iterator<_Tree_val<_Tree_simple_types<K> > > iterator;
+};
+template<class Traits> class _Tree {
+    _Tree_node<typename Traits::value_type> *head;
+    unsigned count;
+public:
+    typedef typename Traits::key_type key_type;
+    typedef typename Traits::iterator iterator;
+    __forceinline iterator begin() { return iterator(head->left); }
+    __forceinline iterator end() { return iterator(head); }
+    __forceinline unsigned size() const { return count; }
+    __forceinline bool empty() const { return count == 0; }
+    __declspec(noinline) iterator find(const key_type &key)
+    {
+        auto n = head->parent;
+        while (!n->isNil && !(key == n->value.first))
+            n = key < n->value.first ? n->left : n->right;
+        return iterator(n->isNil ? head : n);
+    }
+};
+template<class K, class T, class Less, class Alloc> class map : public _Tree<_Tmap_traits<K, T, Less, Alloc, false> > {};
+template<class K, class Less, class Alloc> class set : public _Tree<_Tset_traits<K, Less, Alloc, false> > {};
+}
 
 struct tagMOD;
-struct tagSYMBOL { char field_0[8]; tagMOD *field_8; char field_c[0x20]; unsigned field_2c; };
-struct tagMOD { char field_0[0x2c8]; class IdScopeManager *scope; };
-namespace DebugInfoClasses { class V7DebugSSectionWriter; }
+struct tagSYMBOL {
+    char field_0[8];
+    tagMOD *module;                                             // 0x08
+    char field_c[0x20];
+    unsigned long typeId;                                       // 0x2c
+};
 
 namespace CodeViewInfo {
 struct tagLocalIdAndGlobalIdPair {
-    unsigned localId;
-    unsigned globalId;
+    unsigned long localId;
+    unsigned long globalId;
 };
 }
 
-typedef UTCPoolAllocator<8, unsigned long> LongPool8;
-typedef UTCPoolAllocator<4, unsigned long> LongPool4;
-typedef std::vector<unsigned long, LongPool8> LongVec8;
-typedef std::vector<unsigned long, LongPool4> LongVec4;
+typedef unsigned long Id;
+typedef std::vector<Id, UTCPoolAllocator<8, Id> > IdBuffer;
+typedef std::vector<Id, UTCPoolAllocator<4, Id> > IdList;
 typedef std::vector<CodeViewInfo::tagLocalIdAndGlobalIdPair,
-                  UTCPoolAllocator<8, CodeViewInfo::tagLocalIdAndGlobalIdPair> > PairVec;
-typedef std::vector<LongVec4, UTCPoolAllocator<4, LongVec4> > LongVec4Vec;
+    UTCPoolAllocator<8, CodeViewInfo::tagLocalIdAndGlobalIdPair> > IdPairs;
+typedef std::vector<IdList, UTCPoolAllocator<4, IdList> > IdLists;
+template<> unsigned IdLists::size() const;
+typedef std::pair<tagMOD *, Id> ModuleId;
+typedef std::pair<Id, Id> FileLine;
 
-struct ScopeIds {
-    unsigned field_0, field_4, field_8;
-};
-
-// Offsets read off 0x1018c350 (id_scope.cpp has the field roles).
-struct IdScopeManager {
-    tagMOD *module;                 // 0x00
-    char field_4[8];                // 0x04
-    char field_c[4];                // 0x0c
-    unsigned field_10;              // 0x10
-    char field_14[8];               // 0x14
-    void **field_1c;                // 0x1c  array of wide-named objects
-    unsigned field_20;              // 0x20
-    unsigned field_24;              // 0x24
-    LongVec4Vec field_28;           // 0x28
-    char field_34[8];               // 0x34  source line tree
-    char field_3c[8];               // 0x3c  extra file tree
-    bool field_44;                  // 0x44
-    unsigned field_48;              // 0x48
-    unsigned __fastcall EncodeIdCrossScope(tagMOD *, bool, unsigned);
+class IdScopeManager {
+    tagMOD *module;                                             // 0x00
+    std::map<ModuleId, Id, std::less<ModuleId>, UTCPoolAllocator<4, std::pair<ModuleId, Id> > > ids;    // 0x04
+    std::set<Id, std::less<Id>, UTCPoolAllocator<4, Id> > used;                                         // 0x0c
+    std::map<tagMOD *, Id, std::less<tagMOD *>, UTCPoolAllocator<4, std::pair<tagMOD *, Id> > > modules; // 0x14
+    std::vector<tagMOD *, UTCPoolAllocator<4, tagMOD *> > moduleList;                                   // 0x1c
+    IdLists moduleIds;                                                                                  // 0x28
+    std::map<tagSYMBOL *, FileLine, std::less<tagSYMBOL *>,
+        UTCPoolAllocator<4, std::pair<tagSYMBOL *, FileLine> > > sourceLines;                           // 0x34
+    std::map<tagSYMBOL *, IdList, std::less<tagSYMBOL *>,
+        UTCPoolAllocator<4, std::pair<tagSYMBOL *, IdList> > > extraFiles;                              // 0x3c
+    bool hasExtraFiles;                                         // 0x44
+public:
+    Id EncodeIdCrossScope(tagMOD *, bool, Id);
     void Emit();
 };
 
-struct WideNamed {
+struct tagMOD {
     char field_0[8];
-    const wchar_t *name;            // 0x08
+    const wchar_t *name;                                        // 0x08
+    char field_c[0x2bc];
+    IdScopeManager *scope;                                      // 0x2c8
 };
 
 namespace DebugInfoClasses {
-struct DebugSSectionWriter {
-    tagSYMBOL *section;            // 0x00
-    char field_4[0x1430];          // 0x04: SymbolBuffer<4096>, Buffer<1024>, count, ...
-    V7DebugSSectionWriter *next;   // 0x1430
-    DebugSSectionWriter(tagSYMBOL *);
-};
-class V7DebugSSectionWriter : public DebugSSectionWriter {
+// A growable buffer that starts out in a storage of its own.
+template<int Bytes>
+class DbgBuffer : public CPPCollectionClasses::GrowableBuffer<PoolAlloc0> {
+    unsigned char storage[Bytes];
+    unsigned count;
 public:
-    __forceinline V7DebugSSectionWriter(tagSYMBOL *sym) : DebugSSectionWriter(sym) {}
+    __forceinline ~DbgBuffer()
+    {
+        if (ownsBuffer && data)
+            ((PooledMemoryAllocatorFreelist *)data - 1)->used = 0;
+    }
+};
+
+struct DebugSSectionWriter {
+    tagSYMBOL *section;                                         // 0x00
+    DbgBuffer<4096> bytes;                                      // 0x04
+    DbgBuffer<1024> relocations;                                // 0x1018
+    DebugSSectionWriter(tagSYMBOL *);
+    __forceinline ~DebugSSectionWriter() {}
+};
+
+class V7DebugSSectionWriter : public DebugSSectionWriter {
+    unsigned long lastSubsection;                               // 0x142c
+    V7DebugSSectionWriter *next;                                // 0x1430
+    unsigned long field_1434;                                   // 0x1434
+    unsigned long field_1438;                                   // 0x1438
+public:
+    __forceinline ~V7DebugSSectionWriter() {}
+    __forceinline V7DebugSSectionWriter(tagSYMBOL *section) : DebugSSectionWriter(section), lastSubsection(~0u) {}
     void WriteSubsection(int, const void *, unsigned);
 };
 }
+using DebugInfoClasses::V7DebugSSectionWriter;
 
-extern "C" {
-__declspec(dllimport) int __stdcall WideCharToMultiByte(unsigned, unsigned, const wchar_t *, int, char *, int, const char *, int *);
-}
-extern __declspec(thread) void *tls_dccc;
-unsigned DbgAddStringToStringTable(const char *);
+extern "C" __declspec(dllimport) int __stdcall WideCharToMultiByte(
+    unsigned, unsigned long, const wchar_t *, int, char *, int, const char *, int *);
+extern "C" unsigned __fastcall DbgAddStringToStringTable(const char *);
 tagSYMBOL *symlook(unsigned long, tagMOD *);
-unsigned __fastcall EncodeIdCrossScope(tagMOD *, bool, unsigned);
-void *__cdecl _alloca(unsigned);
 
-typedef std::map<tagSYMBOL *, std::pair<unsigned long, unsigned long>,
-                 std::less<tagSYMBOL *>,
-                 UTCPoolAllocator<4, std::pair<tagSYMBOL *const, std::pair<unsigned long, unsigned long> > > > LineMap;
-typedef std::map<tagSYMBOL *, LongVec4, std::less<tagSYMBOL *>,
-                 UTCPoolAllocator<4, std::pair<tagSYMBOL *const, LongVec4> > > FileIdsMap;
-
-struct LineMapHolder { LineMap value; };
-struct FileIdsMapHolder { FileIdsMap value; };
-
-// The two trees at 0x34 and 0x3c.
-static __forceinline LineMap &SourceLines(IdScopeManager *self)
-{
-    return ((LineMapHolder *)((char *)self + 0x34))->value;
-}
-static __forceinline FileIdsMap &ExtraFiles(IdScopeManager *self)
-{
-    return ((FileIdsMapHolder *)((char *)self + 0x3c))->value;
-}
-
+// With c2force's lines `speed:off`, `counts:entry=1000 fill L4#1=1000/0 bi@21.0=0:0:0 L30#1=1000/0 L37#1=800/200
+// bi@177.0=0:0:0 L42#1=600/400 L48#1=800/200 bi@233.0=0:0:0 L58#1=800/200` (a guessed profile: no user-defined types)
+// and `layout:0,1,2,3,4,5,6,7,8,9,15,10,11,14,18,19/27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,16,17,22,12,13,23,
+// 24,25,20,21,26` everything but the body of the loop over `used` is the original's, the stack slots included.
+// @ 0x1018c350 open 93% other: with a guessed profile and the block order forced, 802 of 804 hot bytes: the original copies the id to a second register before it stores globalId
 void IdScopeManager::Emit()
 {
-    IdScopeManager *self = this;
-    LongVec8 ids;
-    LongVec4Vec names;
-    unsigned i;
-
-    if (SourceLines(self).begin() != SourceLines(self).end()) {
-        ids.push_back(self->field_44 ? 1 : 0);
-    }
-    for (LineMap::iterator it = SourceLines(self).begin(); it != SourceLines(self).end(); ++it) {
-        unsigned id = self->module->scope->EncodeIdCrossScope(
-            (tagMOD *)it->first->field_8, true, it->first->field_2c);
-        ids.push_back(id);
-        ids.push_back(it->second.first);
-        ids.push_back(it->second.second);
-        if (self->field_44) {
-            FileIdsMap::iterator found = ExtraFiles(self).find(it->first);
-            if (found != ExtraFiles(self).end()) {
-                ids.push_back((unsigned)found->second.size());
-                ids.insert(ids.end(), found->second.begin(), found->second.end());
+    IdBuffer lines;
+    bool started = false;
+    for (auto it = sourceLines.begin(); it != sourceLines.end(); ++it) {
+        if (!started) {
+            started = true;
+            if (hasExtraFiles)
+                lines.push_back(1);
+            else
+                lines.push_back(0);
+        }
+        tagSYMBOL *type = it->first;
+        Id id = module->scope->EncodeIdCrossScope(type->module, true, type->typeId);
+        Id file = it->second.first;
+        Id line = it->second.second;
+        lines.push_back(id);
+        lines.push_back(file);
+        lines.push_back(line);
+        if (hasExtraFiles) {
+            auto extra = extraFiles.find(type);
+            if (extra == extraFiles.end()) {
+                lines.push_back(0);
             } else {
-                ids.push_back(0);
+                IdList &files = extra->second;
+                lines.push_back(files.size());
+                lines.insert(lines.end(), files.begin(), files.end());
             }
         }
     }
-
-    PairVec pairs(self->field_10); // one per used ID
-    unsigned k = 0;
-    for (FileIdsMap::iterator it = ExtraFiles(self).begin(); it != ExtraFiles(self).end(); ++it) {
-        pairs[k].localId = (unsigned)(unsigned long)it->first;
-        pairs[k].globalId = pairs[k].localId;
-        ++k;
+    if (!sourceLines.empty()) {
+        V7DebugSSectionWriter writer(symlook(7, module));
+        writer.WriteSubsection(0xf6, &lines[0], lines.size() * sizeof(Id));
     }
 
-    LongVec8 extra;
-    for (i = 0; i < self->field_28.size(); ++i) {
-        LongVec4 tmp(self->field_28[i]);
-        WideNamed *obj = (WideNamed *)self->field_1c[i];
-        int len = WideCharToMultiByte(0xfde9, 0, obj->name, -1, 0, 0, 0, 0);
-        char *buf = (char *)_alloca(len);
-        WideCharToMultiByte(0xfde9, 0, obj->name, -1, buf, len, 0, 0);
-        unsigned id = DbgAddStringToStringTable(buf);
-        extra.push_back(id);
-        extra.push_back((unsigned)tmp.size());
-        extra.insert(extra.end(), tmp.begin(), tmp.end());
+    IdPairs pairs(used.size());
+    unsigned n = 0;
+    for (auto it = used.begin(); it != used.end(); ++it, ++n) {
+        Id id = *it;
+        pairs[n].localId = id;
+        pairs[n].globalId = id;
+    }
+    if (pairs.size() != 0) {
+        V7DebugSSectionWriter writer(symlook(7, module));
+        writer.WriteSubsection(0xf8, &pairs[0], pairs.size() * sizeof(pairs[0]));
     }
 
-    {
-        DebugInfoClasses::V7DebugSSectionWriter writer((tagSYMBOL *)symlook(7, self->module));
-        writer.WriteSubsection(0xf8, &pairs[0],
-                               ((char *)&pairs[0] + (pairs.size() * 8)) - (char *)&pairs[0]);
+    IdBuffer imports;
+    for (unsigned i = 0; i < moduleIds.size(); ++i) {
+        IdList list = moduleIds[i];
+        tagMOD *mod = moduleList[i];
+        int length = WideCharToMultiByte(65001, 0, mod->name, -1, 0, 0, 0, 0);
+        char *name = (char *)_alloca(length);
+        WideCharToMultiByte(65001, 0, mod->name, -1, name, length, 0, 0);
+        imports.push_back(DbgAddStringToStringTable(name));
+        imports.push_back(list.size());
+        imports.insert(imports.end(), list.begin(), list.end());
     }
-    {
-        DebugInfoClasses::V7DebugSSectionWriter writer((tagSYMBOL *)symlook(7, self->module));
-        writer.WriteSubsection(0xf7, extra.empty() ? 0 : &extra[0],
-                               extra.size() * sizeof(unsigned long));
-    }
-    {
-        DebugInfoClasses::V7DebugSSectionWriter writer((tagSYMBOL *)symlook(7, self->module));
-        writer.WriteSubsection(0xf6, ids.empty() ? 0 : &ids[0],
-                               ids.size() * sizeof(unsigned long));
+    if (imports.size() != 0) {
+        V7DebugSSectionWriter writer(symlook(7, module));
+        writer.WriteSubsection(0xf7, &imports[0], imports.size() * sizeof(Id));
     }
 }
-
-
-
-
-
-
-

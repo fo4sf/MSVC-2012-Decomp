@@ -1,19 +1,12 @@
 # whole bodies, not byte-exact: va  state  note   (tools/manifests.py)
-101c3c20  open  other: needs the symbol appearance walk
 101c4260  open  other: needs the check insertion walk
 101c4430  open  other: 1313 bytes, ~30 call sites; the original's register/stack lifetimes across those calls are not reproduced
-101c4960  open  other: needs the unsafe symbol marking walk
 101c4be0  open  other: needs the second pass walk
 101c4dd0  open  other: needs the parameter shadowing walk
-101c5150  open  other: body needs the exact list and SDSU walks
-101c59b0  open  other: needs the fixup-symbol range-check logic
-101c5ae0  open  other: needs the symbol range-check logic
+101c5150  open  90%
 101c5c50  open  -
-101c5d20  open  other: needs the address-taken walk
 101c6010  open  other: needs the memory colouring walk
-101c64c0  open  other: needs the entry colouring walk
 101c6950  open  other: needs the global initializer list walk
-101c6ea0  open  other: needs the object-argument walk
 101c71c0  open  other: needs the entrypoint wrapper call walk
 101c7300  open  other: needs the entrypoint wrapper call walk
 101c7460  open  other: needs the indirect-call check walk

@@ -37,17 +37,21 @@ vect/agentq11_tree_map.cpp  ?_Lbound@?$_Tree@V?$_Tmap_traits@HU?$pair@PAVTuple@@
 vect/contig.cpp  ?VECT_ContiguousMemoryAccess@@YI_NPAVTuple@@0@Z  101750c0  0,2,3,4,6,5,1
 vect/reduction_b163.cpp  sub_10175970  10175970  0,1,4,10,11,5,6,7,8,13,2,3~,14,15,16,9,12; counts entry=1000 bi@21.0=0:0:0 fill; speed off; frame align pad; conv ?VECT_GenerateScalarReductionCode@@YIXPAVTuple@@0000HW4ISA_AVAILABILITY@@@Z dead=6; reg _t$1 edi; reg _stmt$1 esi
 vect/copies_b163.cpp  sub_10175ab0  10175ab0  0,1,5,6,13,14,7,8,9,10,11,16,2,3,4,17,18,19,28,12,15/20,25,26,33,27,34,21,22,23,29,30,31,32,24; counts entry=1000 bi@21.0=0:0:0 fill; speed off; frame align pad; cse L24#7 off; cse L24#6 off; copyprop L24#46 off
+vect/reduction_match_b163.cpp  sub_10176f40  10176f40  0,3,9,4,23,21,22,5,6,13,15,19,20,10,16,17,18,24,41,25,26,27,28,29,32,33,35,36,37,38,39,43,44,45,52,46,53,8,1,54,55,56,57,58,60,62,64,12,2,34,42,47,48,49,65,30,31,40,7,11,59,61,63,14~,50,51; speed off; spill k0x510; cse L46#3 off; cse L34#2 off; cse L46#2 off; reg _def$2 edx; reg _inner$1#1 ebx; reg _other$1 eax; reg _i$1 edx; reg _innerDst$1 ebx; counts entry=1000 bi@17.0=0:0:0 bi@137.0=0:0:0 bi@153.0=0:0:0 fill; corder _inner$1$3149 < _other$1$3162; reg t671 ecx
 vect/reduction_source_b163.cpp  sub_10177220  10177220  0,2,3,5,6,7,13,14,15,17,18,19,21,22,23,1,8,9,10,11,12,20,16,4; reg t232 edx; reg t234 ecx
 vect/index_vector_b163.cpp  sub_101a3e20  101a3e20  conv ?exists@VectorOpcodeTable@@QBE_NKVTupleType@@HAAW4ISA_AVAILABILITY@@@Z dead=0
 vect/loop_dependence_b163.cpp  sub_101a3ef0  101a3ef0  reg s24 edx; reg _leaf$1 esi
 vect/branch.cpp  ?VECT_BranchSpansStmt@@YI_NPAUtagBLOCK@@0PAVTuple@@@Z  101a4020  0,2,5,6,3,4,8,9,10,7,1
+vect/scalar_copy_b204.cpp  sub_101a6a10  101a6a10  0,1,2,3,5,20,23,26/4,6,7,8,9,10,11,12,13,14,15,16,17,18,19,21,22,24,25; frame align pad; reg t1042 ecx; reg t1053 eax; reg t1057 eax; reg t1094 ecx
 vect/find_minmax_b163.cpp  sub_101a7350  101a7350  0,1,7,15,18,22,23,25,2,26,3,4,5,6,16,17,19,21,8,9,20,24/10,11,12,13,14~; counts entry=1000 bi@21.0=0:0:0 bi@25.0=0:0:0 fill; speed off; reg t373 ecx; reg t374 cl; reg t372 eax
+vect/loop_statistics_b204.cpp  sub_101a8050  101a8050  0,1,2,3,4,5,6,8,9,10,11,12,14,15,16,17,18,19,20,22,23,44,79,80,81,82,7,24,25,26,27,30,31,33,34,35,36,37,38,39,40,41,42,43~,67,68,69,70,73,72,74,76,77~,51,32,45,46,52,53,54,55,56,57,58,59,60,61,63,64,65,66,28,29,71,78,13,47,48,49,50,21/62,75
 vect/samearray.cpp  ?VECT_SameArrayBaseAndSubscripts@@YI_NPAUSubscript@@0@Z  101a9290  0,1,2,3,4,5,6,7,9,8
 vect/distribute_loop_b163.cpp  sub_101a9de0  101a9de0  0,1,2,3,4,10,5,7,8,9,6; conv ?MakeDoLoop@Tuple@@SIPAV1@KP6IXPAV1@0@Z0@Z dead=0,1; counts entry=1000 bi@225.0=0:0:0 fill; speed off
 vect/killed.cpp  ?VECT_KilledInLoop@@YI_NPAVTuple@@0@Z  101aac40  0,5,6,7,8,9,10,11,12,1,2,3,4,14,15,13
 vect/library_containers.cpp  ??$_Buynode@ABQAUtagSYM@@@?$_List_buy@PAUtagSYM@@V?$UTCPoolAllocator@$0CB@PAUtagSYM@@@@@std@@QAEPAU?$_List_node@PAUtagSYM@@PAX@1@PAU21@0ABQAUtagSYM@@@Z  101e7c70  frame align pad
 vect/subq_101e7ca0.cpp  ??$_Insert@ABQAUtagSYM@@@?$list@PAUtagSYM@@V?$UTCPoolAllocator@$0CB@PAUtagSYM@@@@@std@@QAEXV?$_List_unchecked_const_iterator@V?$_List_val@U?$_List_simple_types@PAUtagSYM@@@std@@@std@@U_Iterator_base0@2@@1@ABQAUtagSYM@@@Z  101e7ca0  frame align pad
 vect/legality_b163.cpp  sub_101e7ce0  101e7ce0  conv ?sub_101e7ef0@@YIHPAUtagFUNC@@PAVTuple@@@Z dead=0; frame align on; reg t438 edx; order 16 2 < 1
+vect/parallel_outline_b204.cpp  sub_101e81c0  101e81c0  csplit _upperArg$1; csplit _lowerArg$1; csplit _before$1; csplit _after$1; csplit _sibling$1; corder _schedule < _unroll < _func < _loop < _badInstr < _block; slot _set -4; slot _count -8; reg t1440 ecx; reg s1733 edx; reg t1441 ecx; reg s1734 edx; reg t1446 ecx; reg s1736 edx; reg t1447 ecx; reg s1737 esi
 vect/par_replacesymscallback.cpp  ?PAR_ReplaceSymsCallback@@YIXPAUtagSYMWALKDATA@@@Z  101e8a20  reg t195 esi
 vect/retype_float_b164.cpp  sub_101ea580  101ea580  spill t831; frame align pad; spill use; corder _use$1$3408 < _width$1$3402; reg s504 eax; reg s510 eax
 vect/set_widths_b164.cpp  sub_101eab50  101eab50  counts entry=1000 bi@17.0=0:0:0 fill; speed off; frame align pad; reg second ecx; corder _end$2707 < _here$2805; reg head eax

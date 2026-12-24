@@ -1,79 +1,93 @@
-// Removing a comparison whose result is already implied by a branch.
-#include "globopt.h"
+// Removing a comparison whose result is known, together with the branch or the setter that reads it.
+#include "flowblocks.h"
 #include "accessors.h"
 
-CHECKED_READ(dst)
-CHECKED_READ(kind)
+CHECKED_READ(sym)
+CHECKED_READ(label)
 
-extern __declspec(thread) unsigned char tls[0xe000];
-extern int tls_index;
+extern __declspec(thread) int tls_1073c;        // nonzero while a profile is being applied
+extern __declspec(thread) Tuple *tls_de40;      // where the pass goes on
 
-void RemoveFromCondSetterList(Tuple *t, Tuple *list);
 void GoptRemove(Tuple *t);
-void GoptDeleteFlowArc(void *a, void *b, int c);
-unsigned MapOpcode(unsigned op);
-void RemoveSrc(Tuple *t, Tuple *src);
-Tuple *MakeUnary(unsigned long opcode, TupleType type, Tuple *a,
-                 void (__fastcall *insert)(Tuple *, Tuple *), Tuple *b);
-void HshEnterAssign(Tuple *t, unsigned char a);
-void PogoTupCondToUncondBranch(Tuple *t, int flag);
-Tuple *FindPrev(Tuple *t, unsigned char kind);
-void SymSetSyDef(tagSYM *sym, Tuple *t);
+void GoptDeleteFlowArc(tagBLOCK *from, tagBLOCK *to, tagFUNC *func, int flag);
+unsigned long MapOpcode(unsigned long op);
+tagSYM *HshEnterAssign(Tuple *t, unsigned char flag);
+void PogoTupCondToUncondBranch(Tuple *t, int taken);
+void SymSetSyDef(tagSYM *sym, Tuple *def);
 
-// @ 0x10156da0 open 90% layout: the original moves the branch-conversion and symbol-definition paths into the cold area; this build keeps them inline and allocates the temporaries in different registers
-Tuple *__fastcall GoptRemoveRedundantCmp(Tuple *a, Tuple *b, Tuple *c, tagBLOCK *blk, tagFUNC *fn, int cond)
+struct SymInfo {
+    char pad_0[0x10];
+    int field_10;
+};
+
+#pragma pack(push, 1)
+struct tagSYM {
+    char pad_0[0xc];
+    SymInfo *info;                      // 0x0c
+    char pad_10[8];
+    Tuple *def;                         // 0x18
+    char pad_1c[0x1b];
+    Tuple *label;                       // 0x37, for a label's symbol
+};
+#pragma pack(pop)
+
+// Keeps the mask in a local so c2 emits `and ebx, 6` (docs/codegen.md, "A kind test").
+static __forceinline int KindMask(Tuple *t)
 {
-    if (Read_kind(b) == 0x11) {
-        unsigned char *p = tls + 0x1073c;
-        if (*(int *)p) {
-            PogoTupCondToUncondBranch(b, cond);
+    int mask = (1 << t->kind) & 6;
+    if (!mask)
+        return 0;
+    return mask;
+}
+
+static __forceinline tagBLOCK *LabelBlock(Tuple *t)
+{
+    tagBLOCK *block = (tagBLOCK *)Read_label(Read_sym(t->src))->field_28;
+    if (!block)
+        block = (tagBLOCK *)Tuple::FindPrev(Read_label(Read_sym(t->src)), 0x19)->field_28;
+    return block;
+}
+
+// @ 0x10156da0 forced 0,1,3,4,6,7,8,10,19,9,11,12,13,14,18/2,5,15,16,17; reg _dst$1 edx; cse L30#2 off
+Tuple *GoptRemoveRedundantCmp(Tuple *cmp, Tuple *user, Tuple *setter, tagBLOCK *block, tagFUNC *func, int taken)
+{
+    if (user->kind == 0x11) {
+        if (tls_1073c)
+            PogoTupCondToUncondBranch(user, taken);
+        Tuple::RemoveFromCondSetterList(user, cmp);
+        GoptRemove(cmp);
+        tagBLOCK *dead;
+        if (!taken) {
+            dead = LabelBlock(user);
+            if (tls_de40 == user)
+                tls_de40 = user->next;
+            GoptRemove(user);
         } else {
-            RemoveFromCondSetterList(a, b);
-            GoptRemove(a);
-            if (!cond) {
-                Tuple *d = Read_dst(b);
-                void *sym = d ? d->sym : 0;
-                void *name = sym ? *(void **)((char *)sym + 0x37) : 0;
-                Tuple *u = name ? *(Tuple **)((char *)name + 0x28) : 0;
-                if (!u) {
-                    u = FindPrev(name ? (Tuple *)name : b, 0x19);
-                    u = u ? *(Tuple **)((char *)u + 0x28) : 0;
-                }
-                if (u) {
-                    if (*(Tuple **)(tls + 0xde40) == b) {
-                        *(Tuple **)(tls + 0xde40) = b->next;
-                        GoptRemove(b);
-                        GoptDeleteFlowArc(blk, fn, 0);
-                        return 0;
-                    }
-                    unsigned op = MapOpcode(0x547);
-                    b->opcode = op;
-                    RemoveSrc(b, c);
-                    b->flags &= 0xe0;
-                }
-            }
+            dead = block->next;
+            user->opcode = MapOpcode(0x547);
+            Tuple::RemoveSrc(user, setter);
+            user->condition &= 0xe0;
         }
-    } else {
-        if (!cond) {
-            Tuple *s = b->src;
-            Tuple *p = s ? *(Tuple **)((char *)s + 4) : 0;
-            p = p ? *(Tuple **)((char *)p + 4) : 0;
-            Tuple *r = MakeUnary(0x510, b->type, p, Tuple::InsertAfter, b);
-            HshEnterAssign(r, 1);
-            int bits = 1 << Read_kind(Read_dst(r));
-            if (bits & 6) {
-                Tuple *def = *(Tuple **)((char *)Read_dst(r)->sym + 0x18);
-                if (!def) {
-                    GoptRemove(a);
-                    GoptRemove(b);
-                    *(Tuple **)(tls + 0xde40) = r->next;
-                } else if (*(int *)((char *)def->sym + 0x10) == 0) {
-                    def->sym->field_18 = (tagSYM *)r;
-                } else {
-                    SymSetSyDef(Read_dst(r)->sym, r);
-                }
-            }
+        GoptDeleteFlowArc(block, dead, func, 0);
+        return 0;
+    }
+    Tuple *value = user->src->next;
+    if (!taken)
+        value = value->next;
+    Tuple *copy = Tuple::MakeUnary(0x510, user->type, user->dst, value, Tuple::InsertAfter, user);
+    HshEnterAssign(copy, 1);
+    Tuple *dst = copy->dst;
+    if (KindMask(dst)) {
+        if (Read_sym(dst)->def) {
+            tagSYM *sym = Read_sym(dst);
+            if (sym->info->field_10 == 0)
+                sym->def = copy;
+            else
+                SymSetSyDef(sym, copy);
         }
     }
-    return a;
+    GoptRemove(cmp);
+    GoptRemove(user);
+    tls_de40 = copy->next;
+    return copy;
 }

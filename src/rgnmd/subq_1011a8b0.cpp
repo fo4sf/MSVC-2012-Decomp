@@ -1,133 +1,107 @@
-// @ 0x1011a8b0 open 69% regalloc: esp-based double-aligned frame (frame align on), region-completion block with tls_dcf4/RgnMdPadEh/dop2_EncodeAndRelated and the 0x579/0x57d early exit only approximated, profile-driven block order
-// RgnMdCompleteFunclets (rgnmd.obj): walks the function and its funclet
-// functions, turns the EH marker tuples into their final opcodes, drops the
-// rest and pads/encodes each funclet.
-#include "tuple.h"
+// build: ltcg
+// Completes the funclets of a function: pads and encodes each one, then turns the EH marker tuples of the function
+// and of its funclets into their final form and drops the rest.
+#include <intrin.h>
+#include "regions.h"
 
-struct tagFUNC;
-struct tagREGION;
-struct tagBLOCK;
-struct RegionList {
-    tagREGION *region;             // 0x00
-    RegionList *next;              // 0x04
+// What this pass reads in a function besides regions.h's fields.
+struct FuncletCode {
+    char field_0[0x74];
+    int field_74, field_78, field_7c, field_80, field_84;
 };
-struct tagREGION {
-    int field_0;                   // 0x00
-    int kind;                      // 0x04
-    int field_8;                   // 0x08
-    RegionList *children;          // 0x0c
-    tagREGION *parent;             // 0x10
-    char field_14[0x34];           // 0x14
-    tagFUNC *funclet;              // 0x48
+struct BlockMarker {
+    int field_0, field_4;
+    Tuple *field_8;
 };
-struct tagBLOCK {
-    char field_0[8];
-    Tuple *field_8;                // 0x08
-    char field_c[0x10];
-    Tuple *marker;                 // 0x1c
-    Tuple *last;                   // 0x20
+struct ThreadState {
+    int field_0[2];
+    char field_8[0xdccc - 8];
+    tagFUNC *func;                                  // 0xdccc
+    char field_dcd0[0xdcf4 - 0xdcd0];
+    int field_dcf4;                                 // 0xdcf4
+    char field_dcf8[0xdd00 - 0xdcf8];
+    int field_dd00;                                 // 0xdd00
+    char field_dd04[0x123f4 - 0xdd04];
+    int managed;                                    // 0x123f4
 };
-struct tagFLOWGRAPH {
-    tagBLOCK *first;               // 0x00
-    tagBLOCK *last;                // 0x04
-};
-struct tagFUNC {
-    char field_0[8];               // 0x00
-    tagFLOWGRAPH *graph;           // 0x08
-    char field_c[0x24];            // 0x0c
-    RegionList *regions;           // 0x30
-    char field_34[0x40];           // 0x34
-    char field_74[0xc];            // 0x74
-    char field_80[8];              // 0x80
-};
-
-extern __declspec(thread) unsigned char tls_0[0x13000];
-#define DCCC (*(tagFUNC **)(tls_0 + 0xdccc))
-#define DCF4 (*(int *)(tls_0 + 0xdcf4))
-#define DD00 (*(int *)(tls_0 + 0xdd00))
-#define T123F4 (*(int *)(tls_0 + 0x123f4))
+__declspec(thread) ThreadState tls_0;
 
 extern int FWvmSafe;
 extern TupleType g_103fa844;
 
 unsigned long __fastcall MapOpcode(unsigned long);
-void __fastcall Free(Tuple *);
 void __fastcall RgnMdPadEh(tagFUNC *);
 void __fastcall dop2_EncodeAndRelated(tagFUNC *);
 void __fastcall MdmEnsureNotIllegalEnd(tagFUNC *);
 int __fastcall SehShouldMaterializeTuple(Tuple *);
 
-void __fastcall RgnMdCompleteFunclets(tagFUNC *root)
+static __forceinline bool IsHandler(tagREGION *region)
 {
-    tagFUNC *saved = DCCC;
-    tagFUNC *func = root;
-    RegionList *p = func->regions;
-    int flag = 0;
+    return region->kind == 7 || region->kind == 8 || region->kind == 6 || region->kind == 5;
+}
 
+static __forceinline FuncletCode *CurrentCode() { return (FuncletCode *)tls_0.func; }
+
+// @ 0x1011a8b0 open 81% regalloc: frame align on and four reg lines help; left are the function pointer that the original copies (mov ecx, eax) before each save and restore, the registers of the unlinking, and the block order; accessors, volatile, casts, barriers and cse/copyprop off do not give the copy
+void __fastcall RgnMdCompleteFunclets(tagFUNC *func)
+{
+    tagFUNC *saved = tls_0.func;
+    if (tls_0.managed)
+        return;
+    for (RegionList *r = func->regions; r; r = r->next) {
+        tagREGION *region = r->region;
+        if (IsHandler(region)) {
+            int state = tls_0.field_dcf4 && !FWvmSafe;
+            tls_0.func = region->funclet;
+            CurrentCode()->field_74 = CurrentCode()->field_80;
+            _ReadWriteBarrier();
+            CurrentCode()->field_7c = CurrentCode()->field_84;
+            _ReadWriteBarrier();
+            CurrentCode()->field_78 = CurrentCode()->field_84;
+            if (region->kind == 7) {
+                tls_0.field_dd00 = 1;
+                tls_0.field_dcf4 = 0;
+            }
+            RgnMdPadEh(region->funclet);
+            if (tls_0.field_dcf4 && !FWvmSafe)
+                MdmEnsureNotIllegalEnd(region->funclet);
+            dop2_EncodeAndRelated(region->funclet);
+            tls_0.field_dd00 = state == 0;
+            tls_0.field_dcf4 = state;
+        }
+    }
+    tls_0.func = saved;
+
+    // Walks the function and then its funclets, each made current in turn.
+    RegionList *p = func->regions;
+    tagFUNC *outer = tls_0.func;
+    tagFUNC *current = func;
     do {
-        DCCC = func;
-        while (p && p->region->kind != 7 && p->region->kind != 8 && p->region->kind != 6 && p->region->kind != 5)
-            p = p->next;
-        if (p)
-            p->region->field_8 = MapOpcode(0x4f6);
-        Tuple *last = func->graph->last->last;
-        for (Tuple *t = func->graph->first->marker->next; t != last;) {
-            Tuple *next = t->next;
+        tls_0.func = current;
+        Tuple *last = current->graph->last->last;
+        Tuple *next;
+        for (Tuple *t = current->graph->first->marker->next; t != last; t = next) {
+            next = t->next;
             if (t->kind == 0x14 || t->opcode == 0x54d) {
-                switch (t->opcode) {
-                case 0x579:
-                case 0x57d:
-                    flag = 0;
-                    break;
-                case 0x571: {
-                    Tuple *prev = Tuple::FindPrevLabelOrInstr(t);
-                    t->block->field_8 = prev;
-                    if (SehShouldMaterializeTuple(t))
-                        Tuple::MakeInstr(0x16a, g_103fa844, Tuple::InsertBefore, t);
-                    break;
-                }
-                case 0x56d:
-                    if (!FWvmSafe)
-                        flag = 1;
-                    break;
-                default:
-                    t->prev->next = next;
-                    next->prev = t->prev;
-                    Free(t);
-                    break;
-                }
-            }
-            t = next;
-        }
-        if (p) {
-            tagFUNC *funclet = p->region->funclet;
-            if (!FWvmSafe)
-                MdmEnsureNotIllegalEnd(funclet);
-            DCCC = funclet;
-            int *words = (int *)funclet;
-            words[0x74 / 4] = words[0x80 / 4];
-            words[0x7c / 4] = words[0x84 / 4];
-            words[0x78 / 4] = words[0x84 / 4];
-            if (p->region->kind == 7) {
-                DD00 = 1;
-                DCF4 = 0;
-                RgnMdPadEh(funclet);
-                if (DCF4 == 0) {
-                    dop2_EncodeAndRelated(funclet);
-                    DD00 = flag == 0;
-                    DCF4 = flag;
-                }
+                if (t->opcode == 0x579 || t->opcode == 0x57d)
+                    t->opcode = MapOpcode(0x4f6);
+                if (t->opcode == 0x571)
+                    ((BlockMarker *)t->block)->field_8 = Tuple::FindPrevLabelOrInstr(t);
+                if (t->opcode == 0x56d && SehShouldMaterializeTuple(t))
+                    Tuple::MakeInstr(0x16a, g_103fa844, Tuple::InsertBefore, t);
+                t->prev->next = t->next;
+                t->next->prev = t->prev;
+                Tuple::Free(t);
             }
         }
-        if (func == root)
-            func = 0;
-        else
-            p = p->next;
-        if (T123F4 || !p)
-            break;
-        if (p->region->kind >= 5 && p->region->kind <= 8)
-            break;
-        func = p->region->funclet;
-    } while (func);
-    DCCC = saved;
+        int managed = tls_0.managed;
+        do {
+            if (current == func)
+                current = 0;
+            else
+                p = p->next;
+        } while (!managed && p && !IsHandler(p->region));
+        current = p && !managed ? p->region->funclet : 0;
+    } while (current);
+    tls_0.func = outer;
 }

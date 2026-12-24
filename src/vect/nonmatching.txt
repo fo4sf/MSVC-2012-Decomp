@@ -6,12 +6,10 @@
 10174850  open  98% other: the original's _Xlength_error block is a cold piece folded into 0x100cef40's, so it is outside this function's recorded bytes; with layout:*/1 forced it matches except that cold piece count
 10174dc0  open  89% regalloc: the second kind shift is merged into the first (test eax, eax after one and eax, 6 where the original shifts twice), other and kind sit in ebx and dl where the original keeps them in edx and bl, p->prev is loaded and tested in a register where the original compares it in memory and loads it again, and the false and true returns are not moved to the cold area
 10175100  open  92% layout: with spill k0, reg _contiguous$1#1 edx, reg s334 edx and the merges of the fourth constant case off, only the block order, the early reload of mem and sub in that case, and one compare with al instead of 7 are left; guessed counts did not give them
-10175a20  open  -
-10176f40  open  -
+10175a20  open  95% layout: with counts entry=1000 bi@21.0=0:0:0 fill, speed off, cse L16#3 off, cse L13#1 off and reg s850 eax only the block order differs; no forced order tried gives the original's cold piece (557 bytes, ours 544: the link starts it at another block)
 101a3fa0  open  93% regalloc: edx now holds `target` over both calls; left: the original loads last->prev again at each use, this build once
 101afdf0  open  other: the rebuilt branch/compare chain uses a different frame and register assignment than the profiled original
 101b1280  open  layout: rare blocks were moved away; the TLS flags and inline constants also differ
-101e7ef0  open  -
 101e88c0  open  other: std::string with UTCPoolAllocator cannot be reproduced with the public headers
 101ea2a0  open  92% regalloc: with frame align on, Remove dead=1 and 13 reg/prio lines four things are left: the copy "mov eax, edx" before the second read of the leaf's symbol, q reloaded into eax and then ebx (ours: ebx at once), and the order of two blocks; order lines change nothing
 101ea8f0  open  other: many nested loops over instruction chains, too large to reproduce byte-exactly here

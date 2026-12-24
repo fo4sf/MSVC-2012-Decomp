@@ -1,15 +1,22 @@
 // GSOptCheckCallUseIsSafe (gs.obj): whether one use of a call argument is a safe address expression.
 #include "tuple.h"
+#include "accessors.h"
+
+CHECKED_READ(sym)
+CHECKED_READ(definition)
+CHECKED_READ(src)
+CHECKED_READ(info)
 
 struct tagBV;
 struct tagPARAMPTRGSINFO {
-    unsigned short bits;    // 0x00: 5 bits of argument index, then 5 and 6 more
-    unsigned short field_2; // 0x02
+    unsigned short index : 5;       // 0x00
+    unsigned short countArg : 5;    //       which argument counts the elements, 0 for none
+    unsigned short scale : 6;
+    unsigned short offset;          // 0x02
 };
 class BottomUpInformation {
 public:
     tagPARAMPTRGSINFO *get_ipParamPtrGSInfo();
-    unsigned char get_ipParamPtrGSInfoCount();
     tagBV *get_ipReturnedParamsBv();
 };
 struct FunctionInfo {
@@ -19,14 +26,18 @@ struct FunctionInfo {
 #pragma pack(push, 1)
 struct tagSYMBOL {
     char field_0[0x3b];
-    unsigned attributes;    // 0x3b
+    unsigned field_3b_0 : 10;       // 0x3b
+    unsigned field_3b_10 : 1;
+    unsigned field_3b_11 : 4;
+    unsigned field_3b_15 : 1;
+    unsigned field_3b_16 : 16;
     char field_3f[0x19];
-    FunctionInfo *info;     // 0x58
+    FunctionInfo *info;             // 0x58
 };
 #pragma pack(pop)
 struct tagSYM {
     char field_0[0x18];
-    Tuple *definition;      // 0x18
+    Tuple *definition;              // 0x18
 };
 
 struct tagCALLGRAPHNODE;
@@ -53,128 +64,124 @@ int __fastcall GSOptCheckUseIsSafe(Tuple *t, Tuple *use, tagSYM **pbase, unsigne
 int __fastcall GSOptCheckOffsetAndScale(Tuple *t, tagSYM **pbase, unsigned __int64 *poffset,
                                         unsigned __int64 *pscale);
 unsigned char __fastcall SbvTestBit(tagBV *bv, unsigned long bit);
-extern "C" __int64 allmul(__int64, __int64);
 
-// @ 0x1009a610 open 91% regalloc: prologue keeps call/sym/index in esi/ebx/memory instead of ebx/edi/esi (frame 0x28 vs 0x20); the attributes test folds to a bit test; both tail copies' 64-bit compare sequence differs
-int __fastcall GSOptCheckCallUseIsSafe(Tuple *call, Tuple *use, tagSYM **pbase,
-                                       unsigned __int64 *poffset,
-                                       unsigned __int64 *pscale, int *pflag)
+// The assertion after the read keeps the shift and the mask (docs/codegen.md, "Reading fields").
+static __forceinline unsigned Bit10(tagSYMBOL *s) { unsigned v = s->field_3b_10; __assume(s != 0); return v; }
+static __forceinline unsigned Bit15(tagSYMBOL *s) { unsigned v = s->field_3b_15; __assume(s != 0); return v; }
+
+static __forceinline int IsSymLeaf(Tuple *t)
 {
+    int mask = (1 << t->kind) & 6;
+    if (!mask)
+        return 0;
+    return mask;
+}
+
+// An argument whose definition is an OPARG or an OPSTARG (0x50d, 0x524).
+static __forceinline int IsArgument(Tuple *t)
+{
+    if (!IsSymLeaf(t))
+        return 0;
+    if (!Read_definition(Read_sym(t)))
+        return 0;
+    Tuple *def = Read_definition(Read_sym(t));
+    if (def->opcode == 0x50d)
+        return 1;
+    if (def->opcode == 0x524)
+        return 1;
+    return 0;
+}
+
+// @ 0x1009a610 forced 0,1,2,3,4,5,6,7,8,9,14,15,16,17,18,19,26,27,28,45,48,49,50,52,53,54,56,58,57,10,11,13,20,21,22,23,24,25,55,12~,29,30,31,32,33,35,36,37,38,39,40,41,42,44,43,51/34,46,47
+int __fastcall GSOptCheckCallUseIsSafe(Tuple *call, Tuple *use, tagSYM **pbase,
+                                       unsigned __int64 *poffsetArg,
+                                       unsigned __int64 *pscaleArg, int *pflag)
+{
+    // The two results never overlap: the original drops a store that only holds then.
+    unsigned __int64 *__restrict poffset = poffsetArg;
+    unsigned __int64 *__restrict pscale = pscaleArg;
     tagSYMBOL *sym = Tuple::GetCallFeSym(call);
     tagSYM *base = 0;
     unsigned __int64 offset = 0;
     unsigned __int64 scale = 1;
-    unsigned index = 1;
 
     if (!CGnodes.value || ThreadState_dd00())
         return 0;
     if (!sym)
         return 0;
-    unsigned attributes = sym->attributes;
-    if ((attributes >> 10) & 1)
+    if (Bit10(sym))
         return 0;
-    if (!((attributes >> 15) & 1))
+    if (!Bit15(sym))
         return 0;
-    if (!sym->info->bottomUp.get_ipParamPtrGSInfo())
+    if (!Read_info(sym)->bottomUp.get_ipParamPtrGSInfo())
         return 0;
 
-    Tuple *t = call->src;
-    while (t && t != use) {
-        if ((1 << t->kind) & 6) {
-            Tuple *def = t->sym->definition;
-            if (def) {
-                if (def->opcode == 0x50d) {
-                    ++index;
-                } else if (def->opcode == 0x524) {
-                    // the original takes the position out of the tuple's own bits here
-                    unsigned n = ((unsigned)t >> 5) & 0x1f;
-                    if (n > 0) {
-                        unsigned count = 0;
-                        Tuple *p = call->src->next;
-                        do {
-                            if (((1 << p->kind) & 6) && p->sym->definition &&
-                                p->sym->definition->opcode == 0x50d) {
-                                if (++count >= n)
-                                    break;
-                            }
-                            p = p->next;
-                        } while (1);
-                        if (!GSOptCheckOffsetAndScale(p->sym->definition->src, pbase, poffset, pscale))
-                            return 0;
-                        if (*pbase != 0)
-                            break;
-                    }
-                }
-            }
-        }
-        t = t->next;
+    int index = 1;
+    for (Tuple *t = call->src; t; t = t->next) {
+        if (t == use)
+            break;
+        if (IsArgument(t))
+            ++index;
     }
 
     tagPARAMPTRGSINFO *info = GSOptGetCallArgumentInfo(sym, index);
     if (!info)
         return 0;
     if (call->dst) {
-        tagBV *returned = sym->info->bottomUp.get_ipReturnedParamsBv();
-        if (!returned || SbvTestBit(returned, index - 1)) {
-            tagPARAMPTRGSINFO *retInfo = GSOptGetCallArgumentInfo(sym, 0);
-            if (!retInfo)
+        if (!Read_info(sym)->bottomUp.get_ipReturnedParamsBv() ||
+            SbvTestBit(Read_info(sym)->bottomUp.get_ipReturnedParamsBv(), index - 1)) {
+            tagPARAMPTRGSINFO *returned = GSOptGetCallArgumentInfo(sym, 0);
+            if (!returned)
                 return 0;
-            if (retInfo->bits & 0x3e0)
+            if (returned->countArg)
                 return 0;
-            if (!((1 << call->dst->kind) & 6))
+            if (!IsSymLeaf(call->dst))
                 return 0;
-            if (!call->dst->sym->definition)
+            if (!Read_definition(call->dst->sym))
                 return 0;
-            Tuple *found = 0;
-            Tuple *use2 = 0;
-            Tuple::FindUse(call, &use2);
-            if (!GSOptCheckUseIsSafe(found, use2, &base, &offset, &scale, pflag))
-                return 0;
-            offset += retInfo->field_2;
-        }
-    }
-
-    if (info->bits & 0x3e0) {
-        unsigned n = (info->bits >> 5) & 0x1f;
-        if (n > 0) {
-            unsigned count = 0;
-            Tuple *p = call->src->next;
-            do {
-                if (((1 << p->kind) & 6) && p->sym->definition &&
-                    p->sym->definition->opcode == 0x50d) {
-                    if (++count >= n)
-                        break;
-                }
-                p = p->next;
-            } while (1);
-            if (!GSOptCheckOffsetAndScale(p->sym->definition->src, pbase, poffset, pscale))
-                return 0;
-            if (*pbase == 0) {
-                *pscale = (unsigned __int64)allmul((__int64)((info->bits >> 10) & 0x3f), (__int64)*pscale);
-                *poffset = (unsigned __int64)allmul((__int64)*pscale, (__int64)*poffset);
-                *poffset += info->field_2;
-                *pscale = 1;
-                unsigned __int64 value = (unsigned __int64)allmul((__int64)offset, (__int64)scale);
-                if (value > *poffset)
-                    *poffset = value;
-                return 1;
+            {
+                // The block of its own lets resultUse share its stack slot.
+                Tuple *resultUse;
+                Tuple *user = Tuple::FindUse(call, &resultUse);
+                if (!GSOptCheckUseIsSafe(user, resultUse, &base, &offset, &scale, pflag))
+                    return 0;
             }
+            offset += returned->offset;
         }
     }
 
-    if (base != 0) {
-        if (*pbase != 0)
+    if (info->countArg) {
+        Tuple *arg = call->src;
+        int count;
+        for (count = 0; count < info->countArg; ++count) {
+            do {
+                arg = arg->next;
+            } while (!IsArgument(arg));
+        }
+        if (!GSOptCheckOffsetAndScale(Read_src(Read_definition(Read_sym(arg))), pbase, poffset, pscale))
+            return 0;
+        if (*pbase == 0 && base == 0) {
+            *pscale *= info->scale;
+            *poffset *= *pscale;
+            *poffset += info->offset;
+            *pscale = 1;
+            unsigned __int64 size = offset * scale;
+            if (size > *poffset)
+                *poffset = size;
+            return 1;
+        }
+    }
+
+    if (base) {
+        if (*pbase)
             return 0;
         *pbase = base;
     }
-    *poffset += info->field_2;
-    *pscale = (unsigned __int64)allmul((__int64)((info->bits >> 10) & 0x3f), (__int64)*pscale);
-    if (scale < *pscale)
-        *poffset = offset;
-    else if (scale > *pscale) {
+    *poffset += info->offset;
+    *pscale *= info->scale;
+    if (scale > *pscale)
         *pscale = scale;
-        *poffset = offset;
-    } else if (offset > *poffset)
+    if (offset > *poffset)
         *poffset = offset;
     return 1;
 }

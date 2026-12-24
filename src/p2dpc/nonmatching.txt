@@ -22,12 +22,10 @@
 1022acc0  open  other: needs the array allocations and the AddressOfPhase1 calls
 1022afd0  open  other: needs the thread-local state and symbol-table walk
 1022b360  open  96% regalloc: set iterator homes and the dependency and tag walks differ
-1022c160  open  74% frame: the map insert and nine-word copy are present, but /GS omits the cookie and reverses the order of the info and pair slots.
 1022c3b0  open  other: needs CFInfo layout and the dominance/tree helper calls
 1022cb00  open  other: needs the tagFUNC field layout and context error checks
 1022d1b0  open  87% frame: with iterator equality out of line, shrinkwrap off and registers restored only sub esp,0x24 differs from 0x28. Padding shifts all three local slots by four.
 1022d4b0  open  89% inline: statement helpers, memory operation arguments and block traversal spills differ
-1022e290  open  76% frame: original aligns esp and reloads the map iterator between calls
 1022e420  open  other: needs the ptrInfo map and interface-class emission
 1022f1b0  open  other: needs the array-declaration helper calls and thread-local state
 102306f0  open  other: needs GenInterlockedMethodForInterface and the operand helpers

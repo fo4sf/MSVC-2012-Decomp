@@ -9,6 +9,7 @@ vect/worth.cpp  ?VectWorthIt@@YI_NPAUtagFUNC@@@Z  101a2980
 vect/leafs.cpp  ?VECT_MatchLeafs@@YI_NPAVTuple@@PAUSubscript@@01@Z  101a9240
 vect/subscript.cpp  ?VECT_GetSubscriptedMemref@@YIPAVTuple@@PAV1@AAPAUSubscript@@@Z  101b2c90
 vect/library_containers.cpp  ?_Buynode0@?$_List_alloc@$0A@U?$_List_base_types@PAUtagSYM@@V?$UTCPoolAllocator@$0CB@PAUtagSYM@@@@@std@@@std@@QAEPAU?$_List_node@PAUtagSYM@@PAX@2@PAU32@0@Z  101e0500
+vect/reasons_b163.cpp  sub_101e7ef0  101e7ef0  ltcg
 vect/loop_queries_b164.cpp  sub_101e8070  101e8070
 vect/loop_queries_b164.cpp  sub_101e80d0  101e80d0
 vect/loop_queries_b164.cpp  sub_101e8100  101e8100

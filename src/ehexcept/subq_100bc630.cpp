@@ -1,338 +1,385 @@
-// @ 0x100bc630 open 79% layout: full-body 2012 reconstruction from the listing (2005 reference source ported to the 2012 helper names/structs); the profiled block order, register assignment and several helper-call shapes still differ, and the cold ICE / InsertBefore / MakeTmpReg(0x54f) paths are laid out inline here.
-// build: /Oy
-// canon_OPDTORACTION (ehexcept.obj): expands an OPDTORACTION tuple into OPNEWSTATE /
-// OPDTORACTION groups, flag tests, the leave / catch-return that ends the scope, and the
-// closing pragmas.
+// canon_OPDTORACTION (ehexcept.obj): turns one "destroy" tuple into what it stands for. It walks the stack of exception
+// states, copies the destructor calls of each state behind the tuple, tests the flag of the states that have one, and
+// puts a pair of markers around each group of states that can be destroyed together.
+// build: ltcg
+// (ltcg: the original knows which registers InsertListAfter and SetLinenumbers leave alone.)
+#include <intrin.h>
+
 class Tuple;
-class TupleType;
 struct tagSYM;
 struct tagSYMBOL;
 
+struct _eh_info {
+    int field_0;
+    _eh_info *next_all;
+    _eh_info *next;                 // +8: the state below it on the stack
+    _eh_info *canonical;
+    unsigned kind : 8;              // +0x10
+    unsigned hasFlag : 1;           // destroyed only when a bit of its flag variable is set
+    unsigned cleaned : 1;
+    unsigned field_10_10 : 22;
+    int outer;
+    int state;
+    Tuple *tuples;                  // +0x1c: the destructor calls
+    int field_20;
+    unsigned long flag;             // +0x24
+    tagSYM *flagSymbol;             // +0x28
+    int uses;                       // +0x2c
+};
+struct _eh_list;
+struct StateNode {                  // the "new state" tuples of a group
+    StateNode *next;
+    Tuple *tuple;
+};
 struct EHAUX {
-    int f00;             // +00
-    void *f04;           // +04
-    unsigned flags08;    // +08
-    void *f0c;           // +0c
-    void *f10;           // +10
-    void *f14;           // +14
-    void *f18;           // +18
-};
-struct EHNODE {
-    EHNODE *next;        // +00
-    Tuple *data;         // +04
-};
-struct EHLIST {
-    void *data;          // +00
-    EHLIST *next;        // +04
-    EHLIST *tail;        // +08
-    EHLIST *prev;        // +0c
-};
-struct EHINFO {
-    EHINFO *hashNext;    // +00
-    EHINFO *next;        // +04
-    EHINFO *outer;       // +08
-    EHINFO *original;    // +0c
-    unsigned kindFlags;  // +10
-    int state;           // +14
-    int previousState;   // +18
-    Tuple *list;         // +1c
-    int f20;             // +20
-    int flag;            // +24
-    tagSYM *flagSym;     // +28
-    int f2c;             // +2c
-    int f30;             // +30
-    void *handler;       // +34
-    char f38[0xc];
+    union { int count; Tuple *start; };             // of an end marker: the tuple that starts the group
+    union { _eh_info *info; EHAUX *field_4; Tuple *nextGroup; _eh_list *states; };
+    unsigned how : 3;                               // +8
+    unsigned field_8_3 : 2;
+    unsigned pops : 1;
+    unsigned field_8_6 : 26;
+    int field_c;
+    StateNode *nodes;                               // +0x10
+    int field_14;
+    unsigned char field_18;
 };
 
 class TupleType {
 public:
     unsigned bits;
-    TupleType() : bits(0) {}
-    TupleType(const TupleType &o) : bits(o.bits) {}
+    TupleType() {}
+    __forceinline TupleType(const TupleType &other) : bits(other.bits) {}
 };
 
 class Tuple {
 public:
-    void *vtable;            // +00
-    Tuple *next;             // +04
-    int opcode;              // +08
-    unsigned char kind;      // +0c
-    unsigned char flags;     // +0d
-    unsigned char field_e;   // +0e
-    unsigned char condition; // +0f
-    TupleType type;          // +10
-    int field_14;            // +14
-    Tuple *prev;             // +18
-    int field_1c;            // +1c
-    unsigned short line;     // +20
-    unsigned short field_22; // +22
-    int field_24;            // +24
-    int field_28;            // +28
-    int field_2c;            // +2c
-    Tuple *src;              // +30
-    Tuple *dst;              // +34
-    int field_38;            // +38
-    int field_3c;            // +3c
-    int field_40;            // +40
-    int field_44;            // +44
+    void *field_0;
+    Tuple *next;
+    unsigned long opcode;           // +8
+    unsigned char kind;
+    unsigned char flags;
+    unsigned char field_e;
+    unsigned char condition;
+    TupleType type;                 // +0x10
+    int field_14;
+    Tuple *prev;                    // +0x18
+    int field_1c;
+    unsigned short line;            // +0x20
+    unsigned short field_22;
+    int field_24;
+    Tuple *funclet;                 // +0x28
+    int field_2c;
+    Tuple *src;
+    Tuple *dst;                     // +0x34
+    int field_38;
+    EHAUX *aux;                     // +0x3c
+    int field_40;
 
-    static Tuple *__fastcall MakeExcept(unsigned long, TupleType);
-    static void __fastcall InsertListAfter(Tuple *, Tuple *);
-    static void __fastcall InsertListAfter(Tuple *, Tuple *, Tuple *);
-    static void __fastcall InsertBefore(Tuple *, Tuple *);
-    static void __fastcall InsertAfter(Tuple *, Tuple *);
-    static void __fastcall Remove(Tuple *);
-    static Tuple *__fastcall MakeLabel(tagSYMBOL *);
-    static Tuple *__fastcall MakePragma(unsigned long);
-    static Tuple *__fastcall MakeTmpReg(TupleType);
-    static Tuple *__fastcall MakeBranch(unsigned long, unsigned char, Tuple *, Tuple *,
-                                        Tuple *, void (__fastcall *)(Tuple *, Tuple *), Tuple *);
-    static Tuple *__fastcall MakeBranch(unsigned long, unsigned char, Tuple *,
-                                        void (__fastcall *)(Tuple *, Tuple *), Tuple *);
-    static Tuple *__fastcall MakeIntConst(TupleType, __int64);
-    static Tuple *__fastcall MakeSym(unsigned long, TupleType, tagSYM *);
-    static Tuple *__fastcall MakeTmpBinary(unsigned long, TupleType, Tuple *);
-    static Tuple *__fastcall MakeTmpCompare(unsigned long, TupleType, Tuple *, Tuple *);
-    static Tuple *__fastcall MakeBinary(unsigned long, TupleType, Tuple *, Tuple *, Tuple *,
-                                        void (__fastcall *)(Tuple *, Tuple *), Tuple *);
-    static Tuple *__fastcall CopyUniqueList(Tuple *, Tuple **);
-    static void __fastcall SetLinenumbers(Tuple *, Tuple *);
-    static Tuple *__fastcall GetListTail(Tuple *);
-    static Tuple *__fastcall GetListHead(Tuple *);
-    static void __fastcall Unlink(Tuple *);
+    typedef void (__fastcall *Insert)(Tuple *, Tuple *);
+    static Tuple *MakeExcept(unsigned long, TupleType);
+    static void InsertListAfter(Tuple *, Tuple *);
+    static __declspec(noinline) void InsertListAfter(Tuple *, Tuple *, Tuple *);
+    static void InsertBefore(Tuple *, Tuple *);
+    static void InsertAfter(Tuple *, Tuple *);
+    static void Remove(Tuple *, int);
+    static void Unlink(Tuple *);
+    static Tuple *MakeLabel(tagSYMBOL *);
+    static Tuple *MakePragma(unsigned long);
+    static Tuple *MakeTmpReg(TupleType);
+    static Tuple *MakeBranch(unsigned long, unsigned char, Tuple *, Tuple *, Tuple *, Insert, Tuple *);
+    static Tuple *MakeIntConst(TupleType, __int64);
+    static Tuple *MakeSym(unsigned long, TupleType, tagSYM *);
+    static Tuple *MakeTmpBinary(unsigned long, TupleType, Tuple *, Tuple *, Insert, Tuple *);
+    static Tuple *MakeTmpCompare(unsigned long, TupleType, Tuple *, Tuple *, Insert, Tuple *);
+    static Tuple *MakeBinary(unsigned long, TupleType, Tuple *, Tuple *, Tuple *, Insert, Tuple *);
+    static Tuple *CopyUniqueList(Tuple *, Tuple **);
+    static __declspec(noinline) void SetLinenumbers(Tuple *, Tuple *);
+    static Tuple *GetListTail(Tuple *);
+    static Tuple *GetListHead(Tuple *);
 };
 
-extern __declspec(thread) char tls_0[];
-extern TupleType g_103fa54c;
-extern char g_1003d878[];
+extern __declspec(thread) _eh_info *tls_db40;       // the top of the stack of states
+extern __declspec(thread) unsigned tls_dca0;        // the type of a tuple without a value
+extern __declspec(thread) unsigned short tls_dcbc;  // the line being compiled
+extern TupleType g_103fa54c;                        // the type of an int
 
-EHINFO *ehstate_pop();
-void ehstate_push(EHINFO *);
-EHLIST *ehlist_add(EHLIST *, EHINFO *);
+_eh_info *ehstate_pop();
+void ehstate_push(_eh_info *);
+_eh_list *ehlist_add(_eh_list *, _eh_info *);
 char *getmem(unsigned, unsigned);
 tagSYMBOL *newlabel();
-void __fastcall assert(char *, int);
+__declspec(noreturn) void assert(const char *, int);
+extern const char g_1003d878[];
 
-#define ICE(n) assert(g_1003d878, n)
-
-// expand the destructor action `t`: run the destructors of the states it names, as
-// OPNEWSTATE / OPDTORACTION groups with flag tests, then the leave / catch-return and
-// the closing pragmas.
-Tuple *__fastcall canon_OPDTORACTION(Tuple *t)
+// Two callees with their bodies, for the registers they leave alone.
+void Tuple::InsertListAfter(Tuple *where, Tuple *list, Tuple *tail)
 {
-    EHAUX *a = (EHAUX *)t->field_3c;
-    int left = a->f00;                 // states still to unwind
-    unsigned flags = a->flags08;
-    int unwindOnly = flags & 0x20;
-    Tuple *tail = 0;
-    EHINFO *catchState = 0;
-    int groupCount = 0;
-    EHLIST *states = 0;
-    Tuple *groups = 0;
-    Tuple *first = 0;
-    EHNODE *nodes = 0;
-    EHNODE *nodeTail = 0;
-    EHINFO *st;
-    EHINFO *cur;
-    char *tls = tls_0;
-    Tuple *result = t->next;
-    unsigned tag = flags & 7;
+    Tuple *after = where->next;
+    where->next = list;
+    list->prev = where;
+    if (!after)
+        return;
+    if (!tail) {
+        tail = list;
+        while (Tuple *next = tail->next)
+            tail = next;
+    }
+    tail->next = after;
+    after->prev = tail;
+}
+void Tuple::SetLinenumbers(Tuple *first, Tuple *end)
+{
+    for (Tuple *t = first; t != end; t = t->next)
+        t->line = tls_dcbc;
+}
 
-    if (!*(EHINFO **)(tls + 0xdb40))
-        ICE(0x5d0);
-    st = *(EHINFO **)(tls + 0xdb40);
-    cur = unwindOnly ? st->outer : st;
+// Other callers pass a last tuple. Without one in this file c2 would find that both take 0 only and drop the argument.
+void SpliceForOthers(Tuple *where, Tuple *first, Tuple *last)
+{
+    Tuple::SetLinenumbers(first, last);
+    Tuple::InsertListAfter(where, first, last);
+}
+
+// Read again at each use in the original.
+static __forceinline _eh_info *TopState() { return *(_eh_info *volatile *)&tls_db40; }
+static __forceinline int CurrentLine()
+{
+    int line = *(volatile unsigned short *)&tls_dcbc;
+    __assume(line >= 0);
+    return line;
+}
+
+static __forceinline Tuple *HeadOf(Tuple *list)
+{
+    Tuple *head;
+    do {
+        head = list;
+        list = list->prev;
+    } while (list);
+    return head;
+}
+// Tells every group marker of a chain which states are left after it.
+static __forceinline void SetStates(Tuple *group, _eh_list *states)
+{
+    while (group) {
+        EHAUX *aux = group->aux;
+        group = aux->nextGroup;
+        aux->states = states;
+    }
+}
+
+// @ 0x100bc630 open 91% regalloc: with frame align on, Remove's dead=1, the block order and about eight registers forced (tls block in esi in the line loop) five places are left: states is reloaded into esi later than in the original, states = 0 goes to memory and not through esi, the new node is copied to ecx before the test of nodes and not in its branches, one mov ecx, esp is edx, and the zero of the flag test is not kept in edi
+Tuple *canon_OPDTORACTION(Tuple *t)
+{
+    int left = t->aux->count;
+    unsigned flags = *(unsigned *)((char *)t->aux + 8);
+    unsigned kind = flags & 7;
+    int pops = flags & 0x20;
+    Tuple *first = 0;               // of the group being collected
+    _eh_info *catchState = 0;
+    Tuple *tail = 0;
+    int groupCount = 0;
+    _eh_list *states = 0;
+    Tuple *groups = 0;
+    StateNode *nodes = 0;
+    StateNode *lastNode;
+    Tuple *leave = 0;
+
+    if (!tls_db40)
+        assert(g_1003d878, 0x5d0);
+    Tuple *result = t->next;
+    _eh_info *info = pops ? ehstate_pop() : TopState();
     for (;;) {
-        unsigned fl;
-        *(EHINFO **)(tls + 0xdb40) = cur;
-        if (!st)
-            ICE(0x5d8);
-        fl = st->kindFlags;
-        if ((fl & 0xff) == tag) {
-            if (!(fl & 0x200)) {
-                // the state belongs to this group
-                Tuple *x = Tuple::MakeExcept(0x581, g_103fa54c);
-                EHNODE *nd;
-                states = ehlist_add(states, st);
-                st->f2c++;
-                groupCount++;
-                x->field_3c = (int)getmem(0, 0x1c);
-                ((EHAUX *)x->field_3c)->f04 = st;
-                if (tail)
-                    Tuple::InsertListAfter(tail, x, 0);
-                if (!first)
-                    first = x;
-                nd = (EHNODE *)getmem(0, 8);
-                if (nodes)
-                    nodeTail->next = nd;
-                else
-                    nodes = nd;
-                nodeTail = nd;
-                nd->data = x;
-                tail = x;
-            } else if (groupCount != 0) {
-                // a flagged state ends the group
-                Tuple *x = Tuple::MakeExcept(0x57b, *(TupleType *)(tls + 0xdca0));
-                Tuple *y;
-                if (first->prev)
-                    Tuple::InsertBefore(first, x);
-                else {
-                    x->next = first;
-                    first->prev = x;
+        if (!info)
+            assert(g_1003d878, 0x5d8);
+        if (info->kind == kind) {
+            if (groupCount && info->cleaned) {
+                Tuple *start = Tuple::MakeExcept(0x57b, *(TupleType *)&tls_dca0);
+                if (first->prev) {
+                    Tuple::InsertBefore(first, start);
+                } else {
+                    start->next = first;
+                    first->prev = start;
                 }
-                x->field_3c = (int)getmem(0, 0x1c);
-                ((EHAUX *)x->field_3c)->f04 = groups;
-                ((EHAUX *)x->field_3c)->flags08 = flags;
-                ((EHAUX *)x->field_3c)->f00 = groupCount;
-                ((EHAUX *)x->field_3c)->f10 = nodes;
-                y = Tuple::MakeExcept(0x57c, g_103fa54c);
-                Tuple::InsertListAfter(tail, y, 0);
-                y->field_3c = (int)getmem(0, 0x1c);
-                ((EHAUX *)y->field_3c)->f00 = (int)x;
-                nodes = 0;
+                start->aux = (EHAUX *)getmem(0, sizeof(EHAUX));
+                start->aux->nextGroup = groups;
+                *(unsigned *)((char *)start->aux + 8) = flags;
+                start->aux->count = groupCount;
                 groupCount = 0;
+                start->aux->nodes = nodes;
+                nodes = 0;
                 first = 0;
-                for (;;) {
-                    Tuple *nx = (Tuple *)((EHAUX *)x->field_3c)->f04;
-                    ((EHAUX *)x->field_3c)->f04 = states;
-                    if (!nx)
-                        break;
-                    x = nx;
-                }
+                Tuple *end = Tuple::MakeExcept(0x57c, g_103fa54c);
+                Tuple::InsertListAfter(tail, end, 0);
+                tail = end;
+                end->aux = (EHAUX *)getmem(0, sizeof(EHAUX));
+                end->aux->start = start;
+                SetStates(start, states);
                 groups = 0;
                 states = 0;
-                tail = y;
+            } else if (!info->cleaned) {
+                states = ehlist_add(states, info);
+                info->uses++;
+                groupCount++;
+                Tuple *mark = Tuple::MakeExcept(0x581, g_103fa54c);
+                mark->aux = (EHAUX *)getmem(0, sizeof(EHAUX));
+                mark->aux->info = info;
+                if (tail)
+                    Tuple::InsertListAfter(tail, mark, 0);
+                if (!first)
+                    first = mark;
+                tail = mark;
+                StateNode *node = (StateNode *)getmem(0, sizeof(StateNode));
+                if (nodes) {
+                    StateNode *before = lastNode;
+                    lastNode = node;
+                    before->next = node;
+                } else {
+                    lastNode = node;
+                    _ReadWriteBarrier();        // keeps the two stores apart from those of the other branch
+                    nodes = node;
+                }
+                lastNode->tuple = mark;
             }
-            if (!(st->kindFlags & 0x100)) {
-                // plain state: splice in its tuple list
-                Tuple *list = unwindOnly ? st->list : Tuple::CopyUniqueList(st->list, 0);
-                Tuple *p;
-                if (unwindOnly)
-                    st->list = 0;
-                for (p = list; p; p = p->next)
-                    p->line = *(unsigned short *)(tls + 0xdcbc);
+            if (!info->hasFlag) {
+                Tuple *list;
+                if (pops) {
+                    list = info->tuples;
+                    info->tuples = 0;
+                } else {
+                    list = Tuple::CopyUniqueList(info->tuples, 0);
+                }
+                Tuple *item = list;
+                do {
+                    item->line = CurrentLine();
+                    item = item->next;
+                } while (item);
                 if (tail)
                     Tuple::InsertListAfter(tail, list, 0);
-                for (tail = list; tail->next; tail = tail->next)
-                    ;
+                do {
+                    tail = list;
+                    list = list->next;
+                } while (list);
             } else {
-                // flag variable: if (flag & bit) { flag &= ~bit; list }
-                Tuple *prevTail = tail;
-                Tuple *lt = Tuple::MakeLabel(newlabel());
-                Tuple *tmp = Tuple::MakeTmpReg(g_103fa54c);
-                Tuple *ins = Tuple::MakeTmpBinary(0x531, g_103fa54c,
-                                Tuple::MakeSym(0x4fc, g_103fa54c, st->flagSym));
-                Tuple *cmp = Tuple::MakeTmpCompare(0x53d, g_103fa54c, ins->dst,
-                                Tuple::MakeIntConst(g_103fa54c, 0));
-                Tuple *br = Tuple::MakeBranch(0x546, 1, t, cmp->dst, cmp,
-                                Tuple::InsertListAfter, cmp);
-                Tuple *clr = Tuple::MakeBinary(0x531, g_103fa54c,
-                                Tuple::MakeSym(0x4fc, g_103fa54c, st->flagSym),
-                                Tuple::MakeSym(0x4fc, g_103fa54c, st->flagSym),
-                                Tuple::MakeIntConst(g_103fa54c, ~st->flag),
-                                Tuple::InsertListAfter, br);
-                Tuple *list = unwindOnly ? st->list : Tuple::CopyUniqueList(st->list, 0);
-                if (unwindOnly)
-                    st->list = 0;
+                Tuple *label = Tuple::MakeLabel(newlabel());
+                Tuple::Insert insert = tail ? (Tuple::Insert)Tuple::InsertListAfter : 0;
+                Tuple *test = Tuple::MakeTmpBinary(0x531, g_103fa54c, Tuple::MakeSym(0x4fc, g_103fa54c, info->flagSymbol),
+                    Tuple::MakeIntConst(g_103fa54c, info->flag), insert, tail);
+                Tuple *compare = Tuple::MakeTmpCompare(0x53d, g_103fa54c, test->dst,
+                    Tuple::MakeIntConst(g_103fa54c, 0), Tuple::InsertListAfter, test);
+                Tuple *branch = Tuple::MakeBranch(0x546, 1, label, compare->dst, compare, Tuple::InsertListAfter, compare);
+                Tuple *variable = Tuple::MakeSym(0x4fc, g_103fa54c, info->flagSymbol);
+                tail = Tuple::MakeBinary(0x531, g_103fa54c, variable, variable,
+                    Tuple::MakeIntConst(g_103fa54c, ~(__int64)info->flag), Tuple::InsertListAfter, branch);
+                Tuple *list;
+                if (pops) {
+                    list = info->tuples;
+                    info->tuples = 0;
+                } else {
+                    list = Tuple::CopyUniqueList(info->tuples, 0);
+                }
                 Tuple::SetLinenumbers(list, 0);
-                Tuple::InsertListAfter(clr, list, 0);
-                Tuple::InsertListAfter(Tuple::GetListTail(list), lt, 0);
-                tail = lt;
+                Tuple::InsertListAfter(tail, list, 0);
+                Tuple *last = Tuple::GetListTail(list);
+                Tuple::InsertListAfter(last, label, 0);
+                tail = label;
             }
-        } else if ((fl & 0xff) == 1) {
-            left++;
-            catchState = st;
         } else {
-            Tuple *prevTail = tail;
-            int skip = 0;
-            if ((fl & 0xff) == 6) {
+            switch (info->kind) {
+            case 1:
+                catchState = info;
                 left++;
-                if (st->list->field_40 == 0 ||
-                    (*(unsigned char *)&((EHAUX *)((Tuple *)st->list->field_28)->field_3c)->f18 & 1) ||
-                    (tail && tail->opcode == 0x548))
-                    skip = 1;
-            }
-            if (!skip) {
-                Tuple *x;
-                if (groupCount != 0) {
-                    x = Tuple::MakeExcept(0x57b, g_103fa54c);
-                    Tuple::InsertBefore(first, x);
-                    x->field_3c = (int)getmem(0, 0x1c);
-                    ((EHAUX *)x->field_3c)->f04 = groups;
-                    ((EHAUX *)x->field_3c)->flags08 = flags;
-                    ((EHAUX *)x->field_3c)->f00 = groupCount;
-                    ((EHAUX *)x->field_3c)->f10 = nodes;
-                    groups = x;
-                    nodes = 0;
+                break;
+            case 6:
+                left++;
+                if (info->tuples->field_40 == 0 || (info->tuples->funclet->aux->field_18 & 1)
+                    || (tail && tail->opcode == 0x548))
+                    break;
+            default:
+                if (groupCount) {
+                    Tuple *start = Tuple::MakeExcept(0x57b, g_103fa54c);
+                    if (first && first->prev) {
+                        Tuple::InsertBefore(first, start);
+                    } else {
+                        start->next = first;
+                        first->prev = start;
+                    }
+                    if (!tail)
+                        tail = start;
+                    start->aux = (EHAUX *)getmem(0, sizeof(EHAUX));
+                    start->aux->nextGroup = groups;
+                    *(unsigned *)((char *)start->aux + 8) = flags;
+                    start->aux->count = groupCount;
                     groupCount = 0;
+                    start->aux->nodes = nodes;
+                    nodes = 0;
                     first = 0;
+                    groups = start;
+                    Tuple *end = Tuple::MakeExcept(0x57c, g_103fa54c);
+                    Tuple::InsertListAfter(tail, end, 0);
+                    tail = end;
+                    end->aux = (EHAUX *)getmem(0, sizeof(EHAUX));
+                    end->aux->start = start;
                 }
                 while (groups) {
-                    Tuple *nx = (Tuple *)((EHAUX *)groups->field_3c)->f04;
-                    ((EHAUX *)groups->field_3c)->f04 = states;
-                    groups = nx;
+                    EHAUX *aux = groups->aux;
+                    groups = aux->nextGroup;
+                    aux->states = states;
                 }
                 states = 0;
-                {
-                    Tuple *tmp = Tuple::MakeTmpReg(g_103fa54c);
-                    x = Tuple::MakeBranch((fl & 0xff) == 6 ? 0x54f : 0x548, 0, tmp,
-                                    prevTail ? (void (__fastcall *)(Tuple *, Tuple *))Tuple::InsertListAfter : 0,
-                                    prevTail);
+                if (info->kind == 6) {
+                    Tuple::Insert insert = tail ? (Tuple::Insert)Tuple::InsertListAfter : 0;
+                    tail = Tuple::MakeBranch(0x54f, 0, Tuple::MakeTmpReg(g_103fa54c), 0, 0, insert, tail);
+                } else {
+                    Tuple::Insert insert = tail ? (Tuple::Insert)Tuple::InsertListAfter : 0;
+                    tail = Tuple::MakeBranch(0x548, 0, Tuple::MakeTmpReg(g_103fa54c), 0, 0, insert, tail);
                 }
-                tail = x;
+                leave = tail;
+                break;
             }
         }
-        if (--left < 1) {
-            if (catchState)
-                ehstate_push(catchState);
-            if (tail) {
-                Tuple *head;
-                Tuple *y;
-                if (groupCount != 0) {
-                    Tuple *g = Tuple::MakeExcept(0x57b, g_103fa54c);
-                    if (first->prev)
-                        Tuple::InsertBefore(first, g);
-                    else {
-                        g->next = first;
-                        first->prev = g;
-                    }
-                    g->field_3c = (int)getmem(0, 0x1c);
-                    ((EHAUX *)g->field_3c)->f04 = groups;
-                    ((EHAUX *)g->field_3c)->flags08 = flags;
-                    ((EHAUX *)g->field_3c)->f00 = groupCount;
-                    ((EHAUX *)g->field_3c)->f10 = nodes;
-                    y = Tuple::MakeExcept(0x57c, g_103fa54c);
-                    Tuple::InsertListAfter(tail, y, 0);
-                    y->field_3c = (int)getmem(0, 0x1c);
-                    ((EHAUX *)y->field_3c)->f00 = (int)g;
-                    groups = g;
-                    tail = y;
-                }
-                while (groups) {
-                    Tuple *nx = (Tuple *)((EHAUX *)groups->field_3c)->f04;
-                    ((EHAUX *)groups->field_3c)->f04 = states;
-                    groups = nx;
-                }
-                for (head = tail; head->prev; head = head->prev)
-                    ;
-                Tuple::InsertListAfter(t, head, 0);
-                y = Tuple::MakePragma(0x5a7);
-                Tuple::InsertAfter(t, y);
-                y = Tuple::MakePragma(0x5a8);
-                Tuple::InsertAfter(tail, y);
-                Tuple::Remove(t);
-                return result;
-            }
-            ((EHAUX *)t->field_3c)->f04 = states;
-            return result;
-        }
-        if (!unwindOnly) {
-            st = st->outer;
-            cur = *(EHINFO **)(tls + 0xdb40);
-        } else {
-            cur = (*(EHINFO **)(tls + 0xdb40))->outer;
-            st = *(EHINFO **)(tls + 0xdb40);
-        }
+        if (--left <= 0)
+            break;
+        info = pops ? ehstate_pop() : info->next;
     }
+    if (catchState)
+        ehstate_push(catchState);
+    if (!tail) {
+        t->aux->states = states;
+        return result;
+    }
+    if (groupCount) {
+        Tuple *start = Tuple::MakeExcept(0x57b, g_103fa54c);
+        if (first->prev) {
+            Tuple::InsertBefore(first, start);
+        } else {
+            start->next = first;
+            first->prev = start;
+        }
+        start->aux = (EHAUX *)getmem(0, sizeof(EHAUX));
+        start->aux->nextGroup = groups;
+        *(unsigned *)((char *)start->aux + 8) = flags;
+        start->aux->count = groupCount;
+        start->aux->nodes = nodes;
+        groups = start;
+        Tuple *end = Tuple::MakeExcept(0x57c, g_103fa54c);
+        Tuple::InsertListAfter(tail, end, 0);
+        tail = end;
+        end->aux = (EHAUX *)getmem(0, sizeof(EHAUX));
+        end->aux->start = start;
+    }
+    SetStates(groups, states);
+    if (leave && t->next->opcode == 0x599) {
+        Tuple *after = t->next;
+        result = after->next;
+        Tuple::Unlink(after);
+        Tuple::InsertListAfter(t, Tuple::GetListHead(tail), 0);
+        Tuple::InsertBefore(leave, after);
+    } else {
+        Tuple::InsertListAfter(t, HeadOf(tail), 0);
+    }
+    Tuple::InsertAfter(t, Tuple::MakePragma(0x5a7));
+    Tuple::InsertAfter(tail, Tuple::MakePragma(0x5a8));
+    Tuple::Remove(t, 0);
+    return result;
 }

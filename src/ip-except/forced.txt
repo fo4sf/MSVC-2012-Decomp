@@ -2,6 +2,7 @@
 ip-except/visitors.cpp  ?PropagateToCallee@ThrownExceptionSolver@InterProceduralExceptionOptimization@@UAE_NPAUtagCALLGRAPHNODE@@PAUtagCALLGRAPHEDGE@@_N2@Z  10137be0  0,1,2,3,6,4,5
 ip-except/visitors.cpp  ?PropagateToCaller@ThrownExceptionSolver@InterProceduralExceptionOptimization@@UAE_NPAUtagCALLGRAPHNODE@@PAUtagCALLGRAPHEDGE@@_N2@Z  10138260  0,1,2,4,6,3,5
 ip-except/postorder.cpp  ?PostOrderTraversal@CppEHRegionNode@InterProceduralExceptionOptimization@@QAEXPAVCppEHRegionNodeVisitorBase@2@@Z  101387d0  0,1,2,3,9,10,4,5,7,8,6
+ip-except/subq_10138870.cpp  ?VisitNodeHelper@PropagateThrownTypesVisitor@InterProceduralExceptionOptimization@@QAE_NPAVCppEHRegionNode@2@@Z  10138870  0,3,6,9,11,17,18,25,19,20,22,24,26,29,4,5,21,23,27,28,10,7,8,12,15,16,13,14/1,2; frame align pad; reg t264 ecx; reg t265 ecx
 ip-except/regions.cpp  ?GetChildCumulativeThrownTypes@CppEHRegionNode@InterProceduralExceptionOptimization@@QAE_NPAUtagBV@@@Z  101389f0  0,5,6,8,9,1,2,4,7,3
 ip-except/visitors.cpp  ??0CollectDeadCatchesVisitor@InterProceduralExceptionOptimization@@QAE@W4tagMEMPOOL@@@Z  10138aa0  frame align pad
 ip-except/visitors.cpp  ?VisitNodeHelper@PropagateInFlightThrownTypesVisitor@InterProceduralExceptionOptimization@@QAEXPAVCppEHRegionNode@2@@Z  10138ad0  0,1,2,3,10,11,4,5,6,7,8,9; spill unknown; reg types ebx

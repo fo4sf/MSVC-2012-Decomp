@@ -12,7 +12,7 @@
 struct tagBV;
 struct tagSBV;
 struct tagSYM;
-struct Tuple;
+class Tuple;
 struct tagBLOCK;
 struct tagLOOP;
 struct tagSYMTAB;
@@ -23,7 +23,6 @@ struct tagSBV {
     unsigned __int64 bits;
     tagSBV *next;
 };
-#pragma pack(pop)
 
 struct tagBV {
     tagSBV *head;
@@ -36,6 +35,7 @@ struct tagSBVNEXTPOS {
     tagSBV *node;
     unsigned __int64 remaining;
 };
+#pragma pack(pop)
 
 struct tagSYM {
     char field_0[4];
@@ -45,8 +45,8 @@ struct tagSYM {
     tagSYM *equivNext;              // +0x10
     char field_14[0xc];
     unsigned key;                   // +0x20
-    unsigned size;                  // +0x24
-    unsigned offset;                // +0x28
+    int size;                       // +0x24
+    int offset;                     // +0x28
     char field_2c[0xe];
     unsigned short gflags;          // +0x3a
     char field_3c[0x28];
@@ -100,7 +100,8 @@ struct tagSYMTAB {
     tagBV *frameKeys;               // +0x40
 };
 
-struct Tuple {
+class Tuple {
+public:
     void *vtable;                   // 0
     Tuple *next;                    // 4
     unsigned opcode;                // 8
@@ -111,7 +112,6 @@ struct Tuple {
     char field_24[0xc];
     Tuple *src;                     // 0x30
     Tuple *dst;                     // 0x34
-    static Tuple *__fastcall FindUseSym(Tuple *, tagSYM *, Tuple **);
     static int __fastcall CmpLeafs(Tuple *, Tuple *);
 };
 
@@ -119,6 +119,7 @@ struct Tuple {
 struct Leaf {
     char field_0[4];
     Leaf *next;                     // +4
+    char field_8[4];
     unsigned char kind;             // +0xc
     char field_d[0x17];
     tagSYM *sym;                    // +0x24
@@ -133,7 +134,7 @@ extern __declspec(thread) unsigned char tls_0[0x13000];
 extern const unsigned __int64 BIT_masks[];
 extern const unsigned __int64 BIT_clear_masks[];
 
-tagBV *__fastcall BvAllocPbv(int);
+tagBV *__fastcall BvAllocPbv(tagMEMPOOL);
 void __fastcall SbvCopy(tagBV *, tagBV *);
 void __fastcall SbvAnd(tagBV *, tagBV *);
 void __fastcall SbvMinus(tagBV *, tagBV *);
@@ -141,6 +142,7 @@ void __fastcall SbvOr(tagBV *, tagBV *);
 void __fastcall SbvFree(tagBV *);
 void __fastcall SbvFreeNode(tagBV *, tagSBV *);
 __declspec(noinline) void __fastcall SbvClrBit(tagBV *, unsigned long);
+void __fastcall SbvSetBit(tagBV *, unsigned long);
 tagSBV *__fastcall SbvGetOrAddNode(tagBV *, unsigned long);
 unsigned long __fastcall SbvNextEx(tagBV *, tagSBVNEXTPOS *);
 void __fastcall GoptCalcLoopLiveOut(tagLOOP *, tagBV *);
@@ -157,61 +159,77 @@ static __forceinline tagBV *GdfAllocBitVector()
     return bv;
 }
 
-// SbvNextEx(0, it), inlined: the next key of the vector the iterator is on.
-static __forceinline unsigned GdfSbvNextExInl32(tagSBVNEXTPOS *it)
-{
-    unsigned long i;
-    unsigned bits, add, r;
-    if (it->remaining == 0) {
-        if (!it->node)
-            return (unsigned)-1;
-        it->node = it->node->next;
-        if (!it->node)
-            return (unsigned)-1;
-        it->remaining = it->node->bits;
-    }
-    bits = (unsigned)it->remaining;
-    if (bits == 0) {
-        bits = (unsigned)(it->remaining >> 32);
-        add = 32;
-    } else {
-        add = 0;
-    }
-    if (!_BitScanForward(&i, bits))
-        return (unsigned)-1;
-    r = it->node->firstBit + i + add;
-    it->remaining &= BIT_clear_masks[r & 63];
-    return r;
-}
+// SbvNextEx(0, ...) in line: the next key, from the bits left in the node; all ones at the end. A macro, because a
+// forced profile can count only the branches of the function itself, not those of an inlined one. The key goes through
+// `next`: without it c2 jumps out of the loop from the bsf that found nothing, where the original tests the key.
+#define GDF_SBV_NEXT(key, node, left) \
+    do { \
+        unsigned long index; \
+        unsigned word, add, next; \
+        if ((left) == 0) { \
+            if (!(node)) { \
+                (key) = (unsigned)-1; \
+                break; \
+            } \
+            (node) = (node)->next; \
+            if (!(node)) { \
+                (key) = (unsigned)-1; \
+                break; \
+            } \
+            (left) = (node)->bits; \
+        } \
+        if ((unsigned)(left) != 0) { \
+            add = 0; \
+            word = (unsigned)(left); \
+        } else { \
+            add = 32; \
+            word = (unsigned)((left) >> 32); \
+        } \
+        if (!_BitScanForward(&index, word)) { \
+            next = (unsigned)-1; \
+        } else { \
+            index += add; \
+            next = (node)->firstBit + index; \
+            (left) &= BIT_clear_masks[next & 63]; \
+        } \
+        (key) = next; \
+    } while (0)
 
+// The step is a call here; the two hot loops, which have it in line, are written out.
 #define GDF_SBV_FOREACH(v, k, it) \
-    for ((k) = SbvNextEx((v), &(it)); (k) != (unsigned)-1; (k) = GdfSbvNextExInl32(&(it)))
+    for ((k) = SbvNextEx((v), &(it)); (k) != (unsigned)-1; (k) = SbvNextEx(0, &(it)))
 
-// The SYM a key names, from the key map.
+// The SYM a key names, from the key map. The two __assume keep the address in steps: chunk, + 0xc, + index.
 static __forceinline tagSYM *GdfSymKeyToSymInl(unsigned key)
 {
-    return &tls_symTab->keyMap[key >> 5]->slots[key & 31];
+    tagSYM *slots = tls_symTab->keyMap[key >> 5]->slots;
+    __assume(slots != 0);
+    slots = slots + (key & 31);
+    __assume(slots != 0);
+    return slots;
 }
 
-#define LEAF_IS_SYM(l) (((1 << (l)->kind) & 6) != 0)
+// The mask is kept in a local: that is what keeps the "and" the original has (docs/codegen.md).
+static __forceinline int LEAF_IS_SYM(Leaf *l) { int mask = (1 << l->kind) & 6; if (!mask) return 0; return mask; }
 #define LEAF_SYM(l) ((l)->sym)
 #define SYM_BASE_OVL(m, s) ((m)->offset < (s)->size + (s)->offset && (s)->offset < (m)->size + (m)->offset)
 
-// SbvClrBit, inlined.
-static __forceinline void SbvClrBitInl(tagBV *bv, unsigned long bit)
-{
-    tagSBV *node = bv->head;
-    unsigned long first = bit & ~63UL;
-    for (; node; node = node->next)
-        if (node->firstBit >= first) {
-            if (node->firstBit != first)
-                return;
-            node->bits &= BIT_clear_masks[bit & 63];
-            if (!node->bits)
-                SbvFreeNode(bv, node);
-            return;
-        }
-}
+// SbvClrBit in line; a macro for the same reason as GDF_SBV_NEXT.
+#define GDF_SBV_CLR_BIT(bv, bit) \
+    do { \
+        unsigned long number = (bit); \
+        unsigned long first = number & ~63UL; \
+        tagSBV *node = (bv)->head; \
+        for (; node; node = node->next) \
+            if (node->firstBit >= first) { \
+                if (node->firstBit != first) \
+                    break; \
+                node->bits &= BIT_clear_masks[number & 63]; \
+                if (!node->bits) \
+                    SbvFreeNode((bv), node); \
+                break; \
+            } \
+    } while (0)
 
 // SbvSetBit, inlined down to the node lookup.
 static __forceinline void SbvSetBitInl(tagBV *bv, unsigned long bit)
@@ -220,27 +238,27 @@ static __forceinline void SbvSetBitInl(tagBV *bv, unsigned long bit)
     node->bits |= BIT_masks[bit & 63];
 }
 
-// Set every member of s's equivalence class that overlaps s in cand's
-// complement: clear it from cand, mark s seen (0x40) and set it in newLive.
-static __forceinline void GdfDropCandidatesInl(tagSYM *s, tagBV *cand, tagBV *newLive)
+// Clear every member of s's equivalence class that overlaps s from cand, and mark s seen (0x40). The
+// callers then set s in newLive; the original has that SbvSetBit in line at one of the four places.
+static __forceinline void GdfDropCandidates(tagSYM *s, tagBV *cand)
 {
-    tagSYM *m;
-    for (m = s->base; m; m = m->equivNext)
+    for (tagSYM *m = s->base; m; m = m->equivNext)
         if (m == s || SYM_BASE_OVL(m, s)) {
             m->gflags &= ~0x20;
             SbvClrBit(cand, m->key);
         }
     s->gflags |= 0x40;
-    SbvSetBitInl(newLive, s->key);
 }
 
-// @ 0x1009cd10 open 92% regalloc: block order and stack-slot assignment differ; the original pushes edi at entry and keeps b in esi
+// @ 0x1009cd10 forced 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,105,106,107,108,109,84,85,86,87,88,89,90,139,91,92,80,81,82,83,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,31,32,24,25,26,27,28,29,30,51,52,55,56,57,62,53,54,58,59,60,61,93,94,110,111,122,123,133,134,140,141,124,125,126,95,96,97,127,128,129,130,131,132,135,136,137,98,99,100,101,102,114,115,121,116,117,118,112,113,142,103,104,138~,119,120~,143,144,145,146,148,147/149,150,151,152,153,154,155,156,157; lines docs/forced/1009cd10.txt
 void __fastcall GdfModifyLoopBottomLiveOut(tagBLOCK *b)
 {
+    tagBV *cand, *loopLive, *newLive = 0;
     tagBLOCK *hdr = FgFindBackArcDest(b);
     tagLOOP *lp = b->loop;
-    tagBV *cand, *loopLive, *newLive = 0;
     tagSBVNEXTPOS it;
+    tagSBV *at;
+    unsigned __int64 left;
     unsigned k;
     tagSYM *s, *m;
 
@@ -249,27 +267,41 @@ void __fastcall GdfModifyLoopBottomLiveOut(tagBLOCK *b)
     cand = GdfAllocBitVector();
     SbvCopy(cand, b->liveOut);
     SbvAnd(cand, tls_symTab->frameKeys);
-    GDF_SBV_FOREACH(tls_pasAliasedSyms, k, it) {         // aliased syms cannot be proven dead
-        s = GdfSymKeyToSymInl(k);
-        for (m = s->base; m; m = m->equivNext)
-            if (m == s || SYM_BASE_OVL(m, s))
-                SbvClrBitInl(cand, m->key);
+    k = SbvNextEx(tls_pasAliasedSyms, &it);         // aliased syms cannot be proven dead
+    if (k != (unsigned)-1) {
+        left = it.remaining;
+        at = it.node;
+        do {
+            s = GdfSymKeyToSymInl(k);
+            for (m = s->base; m; m = m->equivNext)
+                if (m == s || SYM_BASE_OVL(m, s))
+                    GDF_SBV_CLR_BIT(cand, m->key);
+            GDF_SBV_NEXT(k, at, left);
+        } while (k != (unsigned)-1);
     }
     loopLive = 0;
     if (cand->head) {
         loopLive = GdfAllocBitVector();
         GoptCalcLoopLiveOut(lp, loopLive);
-        GDF_SBV_FOREACH(loopLive, k, it) {               // live out of the loop
-            s = GdfSymKeyToSymInl(k);
-            for (m = s->base; m; m = m->equivNext)
-                if (m == s || SYM_BASE_OVL(m, s))
-                    SbvClrBitInl(cand, m->key);
+        k = SbvNextEx(loopLive, &it);               // live out of the loop
+        if (k != (unsigned)-1) {
+            left = it.remaining;
+            at = it.node;
+            do {
+                s = GdfSymKeyToSymInl(k);
+                for (m = s->base; m; m = m->equivNext)
+                    if (m == s || SYM_BASE_OVL(m, s))
+                        GDF_SBV_CLR_BIT(cand, m->key);
+                GDF_SBV_NEXT(k, at, left);
+            } while (k != (unsigned)-1);
         }
         if (cand->head) {
-            tagBLOCK *blk;
+            tagBLOCK *blk, *end;
             GDF_SBV_FOREACH(cand, k, it)
-                SymKeyToSym(k)->gflags |= 0x20;            newLive = GdfAllocBitVector();
-            for (blk = hdr; blk != b->next; blk = blk->next) {
+                SymKeyToSym(k)->gflags |= 0x20;
+            newLive = GdfAllocBitVector();
+            end = b->next;
+            for (blk = hdr; blk != end; blk = blk->next) {
                 Tuple *t;
                 for (t = blk->first->next; t != blk->end; t = t->next) {
                     Leaf *l;
@@ -280,19 +312,17 @@ void __fastcall GdfModifyLoopBottomLiveOut(tagBLOCK *b)
                             continue;
                         s = LEAF_SYM(l);
                         if (!(s->gflags & 0x20)) {
-                            if (s->base->ssr && !(s->gflags & 0x40))
-                                GdfDropCandidatesInl(s, cand, newLive);
+                            if (s->base->ssr && !(s->gflags & 0x40)) {
+                                GdfDropCandidates(s, cand);
+                                SbvSetBit(newLive, s->key);
+                            }
                         } else {
-                            Tuple *tree = t;
-                            Tuple *d = t->dst;
-                            Tuple *use;
-                            if (d && LEAF_IS_SYM((Leaf *)d) && ((Leaf *)d)->sym->base &&
-                                (use = Tuple::FindUseSym(t, ((Leaf *)d)->sym, &use)) != 0)
-                                tree = GoptFindTreeTop(use);
+                            Tuple *tree = GoptFindTreeTop(t);
                             if (tree && tree->opcode == 0x510 && Tuple::CmpLeafs(tree->dst, (Tuple *)l) == 0 &&
                                 !GoptCoveredBySideEffect(t, (Tuple *)l))
                                 continue;
-                            GdfDropCandidatesInl(s, cand, newLive);
+                            GdfDropCandidates(s, cand);
+                            SbvSetBit(newLive, s->key);
                         }
                     }
                     for (l = (Leaf *)t->dst; l; l = l->next) {
@@ -300,10 +330,13 @@ void __fastcall GdfModifyLoopBottomLiveOut(tagBLOCK *b)
                             continue;
                         s = LEAF_SYM(l);
                         if (!(s->gflags & 0x20)) {
-                            if (s->base->ssr && !(s->gflags & 0x40))
-                                GdfDropCandidatesInl(s, cand, newLive);
+                            if (s->base->ssr && !(s->gflags & 0x40)) {
+                                GdfDropCandidates(s, cand);
+                                SbvSetBitInl(newLive, s->key);
+                            }
                         } else if (t->opcode != 0x510) {
-                            GdfDropCandidatesInl(s, cand, newLive);
+                            GdfDropCandidates(s, cand);
+                            SbvSetBit(newLive, s->key);
                         }
                     }
                 }

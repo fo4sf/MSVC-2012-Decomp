@@ -4,7 +4,7 @@
 CHECKED_READ(opcode)
 CHECKED_READ(def)
 
-// @ 0x1017be00 open 94%
+// @ 0x1017be00 open 94% regalloc: the shifted kind mask is shared where the original shifts twice, and b->type stays in edx over IsOpcodeSignSensitive; a register search and a guessed profile did not settle it
 int SsaCmpTupleTrees(Tuple *a, Tuple *b)
 {
     if (a == b)

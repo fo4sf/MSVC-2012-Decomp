@@ -75,7 +75,7 @@ static __forceinline void RenameInstrAliased(Tuple *t, tagBLOCK *block, int isIn
     }
 }
 
-// @ 0x1005bb60 open 86%
+// @ 0x1005bb60 open 86% regalloc: with a guessed profile, the dead arguments of three callees, the padding and ten registers forced, one instruction is left: tls_114c8's base is reloaded before the 0x15/0x555 test, the original does it after
 void SsaLoptRename(tagFUNC *func, int arg, SSACLASS cls)
 {
     for (tagBLOCK *block = func->blocks->first; block; block = block->next) {

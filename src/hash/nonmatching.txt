@@ -1,6 +1,4 @@
 # whole bodies, not byte-exact: va  state  note   (tools/manifests.py)
-100cec40  open  92% cse: the two kind masks share one shift in this build (the original shifts the kind again for
 100d85a0  open  other: the original inlines the chunk allocator five times and repeats the sparse-BV merge loop four times with different live ranges; this source factors them into helpers, so the build is about a third of the size.
-100d8d20  open  92% frame: the original aligns esp and reserves 0x54 bytes, ours reserves 0x40. With frame align on ours reserves 0x44. All four SbvFreeNode calls lie in a separate cold piece in the original.
 1015c000  open  other: the induction-variable loop's register allocation and the stack slots holding the current node do not match the original
 1019e8e0  open  other: the branches around the argument kinds and the assert block do not match; the large number of spilled temporaries prevents a byte-exact frame

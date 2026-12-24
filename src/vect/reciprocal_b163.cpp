@@ -1,11 +1,8 @@
 // build: ltcg
 // Divisions become multiplications by a reciprocal, 1/sqrt(x) a reciprocal square root.
 #include "statements_b163.h"
-static __forceinline tagSYM *SymA(Tuple *t) { tagSYM *p = t->sym; __assume(t != 0); return p; }
-static __forceinline Tuple *DefA(tagSYM *t) { Tuple *p = t->def; __assume(t != 0); return p; }
+// Reads the symbol again at each use, as the original does.
 static __forceinline tagSYM *SymV(Tuple *t) { return *(tagSYM *volatile *)&t->sym; }
-static __forceinline Tuple *DefC(Tuple *t) { __assume(t != 0); return t->sym->def; }
-static __forceinline Tuple *DefD(Tuple *t) { Tuple *p = t->sym->def; __assume(t != 0); return p; }
 
 struct s_realt { double value; short field_8, precision; };
 extern s_realt Flone, Flnegone;
@@ -33,7 +30,7 @@ unsigned long MapOpcode(unsigned long);
 
 static __forceinline unsigned short IntrinsicOf(Tuple *leaf) { return DefOf(SymV(leaf))->intrinNum; }
 
-// @ 0x10175a20 open
+// @ 0x10175a20 open 95% layout: with counts entry=1000 bi@21.0=0:0:0 fill, speed off, cse L16#3 off, cse L13#1 off and reg s850 eax only the block order differs; no forced order tried gives the original's cold piece (557 bytes, ours 544: the link starts it at another block)
 void __fastcall sub_10175a20(Tuple *loop)
 {
     tagBLOCK *end = BlockOf(LoopOf(loop)->exit);

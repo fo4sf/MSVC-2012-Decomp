@@ -23,6 +23,7 @@ main/startup.cpp  ?CompileTargetsWinRT@@YI_NXZ  100fbca0  /Ob1
 main/startup.cpp  ?AddFunctionToEnclosingAggregateType@@YIXPAUtagSYMBOL@@PAUtagRICHTYPE@@@Z  100fcda0  /Ob1
 main/list.cpp  ??$MscListUnlink@UtagMOD@@@@YIXPAUtagMOD@@PAPAU0@0@Z  101d42c0
 main/list.cpp  ??$MscListUnlink@UtagMOD@@@@YIXPAUtagMOD@@PAPAU0@@Z  101d42e0
+main/subq_101d4300.cpp  ??$_Insert_nohint@AAU?$pair@QAUtagSYMBOL@@U?$pair@T_LARGE_INTEGER@@T1@@std@@@std@@PAU?$_Tree_node@U?$pair@QAUtagSYMBOL@@U?$pair@T_LARGE_INTEGER@@T1@@std@@@std@@PAX@2@@?$_Tree@V?$_Tmap_traits@PAUtagSYMBOL@@U?$pair@T_LARGE_INTEGER@@T1@@std@@U?$less@PAUtagSYMBOL@@@3@V?$UTCPoolAllocator@$0DA@U?$pair@PAUtagSYMBOL@@U?$pair@T_LARGE_INTEGER@@T1@@std@@@std@@@@$0A@@std@@@std@@IAE?AU?$pair@V?$_Tree_iterator@V?$_Tree_val@U?$_Tree_simple_types@U?$pair@QAUtagSYMBOL@@U?$pair@T_LARGE_INTEGER@@T1@@std@@@std@@@std@@@std@@@std@@_N@1@_NAAU?$pair@QAUtagSYMBOL@@U?$pair@T_LARGE_INTEGER@@T1@@std@@@1@PAU?$_Tree_node@U?$pair@QAUtagSYMBOL@@U?$pair@T_LARGE_INTEGER@@T1@@std@@@std@@PAX@1@@Z  101d4300  ltcg
 main/emitdpcinvocation.cpp  ?EmitDPCInvocation@@YIXPAUtagFUNC@@@Z  101d44c0
 main/exception.cpp  ?GetDllName@@YIXPAU_EXCEPTION_POINTERS@@PAG@Z  101d4570
 main/dpc.cpp  ?ProcessDPCInvocation@@YIXPAUtagFUNC@@@Z  101d45a0

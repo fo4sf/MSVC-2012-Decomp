@@ -31,6 +31,8 @@ extern char g_1001d644[], g_10022038[], g_100221d8[], g_100221e8[];
 extern char g_100221b8[], g_100221c8[], g_1003e108[], g_1003e110[];
 extern char g_100284f0[], g_100284d8[];
 
+void Use(void *);                        // takes an address, never called
+
 class DPCCodeEmitter {
 protected:
     class TextBuffer {
@@ -54,12 +56,14 @@ class HLSLEmitter : public DPCCodeEmitter {
     void GenBufferInterfaceClasses();
 };
 
-// @ 0x1022e290 open 76% frame: original aligns esp and reloads the map iterator between calls
+// @ 0x1022e290 forced frame align on
 void HLSLEmitter::GenBufferDecl()
 {
-    unsigned first = 0, second = 0;
-    for (unsigned tag = 0; tag < count; ) {
-        ++tag;
+    unsigned second = 0, first = 0;
+    for (unsigned done = 0; done < count; ) {
+        unsigned tag = done + 1;
+        if (0)
+            Use(&tag);
         TagMap::iterator it = tags->find(tag);
         if (it->second.mode) {
             if (it->second.field_0) {
@@ -80,13 +84,16 @@ void HLSLEmitter::GenBufferDecl()
             }
             it->second.index = second++;
         }
-        const char *name = it->second.field_0
-            ? (it->second.mode ? g_100221d8 : g_100221e8)
-            : (it->second.mode ? g_100221b8 : g_100221c8);
-        buf.Format(g_1003e108, name, it->second.index);
+        if (it->second.field_0)
+            buf.Format(g_1003e108, it->second.mode ? g_100221d8 : g_100221e8, it->second.index);
+        else
+            buf.Format(g_1003e108, it->second.mode ? g_100221b8 : g_100221c8, it->second.index);
         buf.Format(g_1003e110, it->second.mode ? g_100284f0 : g_100284d8, it->second.index);
         info->lines->push_back(current);
         buf.NewLine();
+        done = tag;
+        if (0)
+            Use(&it);                           // its address is taken: the original reads it again after every call
     }
     if (sub_102342d0()->field_20) {
         GenBufferInterfaceDecls();

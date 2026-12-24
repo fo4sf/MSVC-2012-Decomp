@@ -1,74 +1,115 @@
 // Turning an "address of symbol" source operand into a plain symbol source.
-#include "tuple.h"
+enum TyBaseType { TY_UINT = 2 };
+enum TyFEAlign { TY_ALIGN_NONE };
 
-struct tagSYMBOL;
-
-// The symbol fields this walk reads (offsets from the listing).
-struct tagSYM {
-    TupleType type;            // 0x0
-    void *field_4;             // 0x4: points at a record with a byte at 0x40
-    unsigned char field_8;     // 0x8
-    char field_9[3];
-    tagSYM *field_c;           // 0xc: base symbol
-    tagSYM *field_10;          // 0x10: chain
-    char field_14[8];
-    int field_1c;              // 0x1c
-    char field_20[0x18];       // 0x20
-    tagSYM *field_38;          // 0x38
-    char field_3c[3];          // 0x3c: the flag word at 0x3b overlaps 0x3b..0x3e
-    unsigned char field_3f;    // 0x3f
-    tagSYM *field_40;          // 0x40
+class TupleType {
+public:
+    unsigned size : 12;            // the size and the base type make up the low 17 bits
+    unsigned base : 5;
+    unsigned rest : 15;
+    TupleType(const TupleType &other) { *(unsigned *)this = *(const unsigned *)&other; }
+    TupleType(TyBaseType kind, unsigned short bytes, TyFEAlign align) { Init(kind, bytes, align); }
+    TupleType &operator=(const TupleType &other) { size = other.size; base = other.base; return *this; }
+private:
+    void Init(TyBaseType, unsigned short, TyFEAlign);
 };
 
-// Enumerator values not yet named; the call passes 1 and 0 (from the listing).
-enum tagSSR_TYPE { SSR_UNNAMED };
-enum tagMEMPOOL { POOL_UNNAMED };
+struct tagSYMBOL;
+struct tagSYM;
+
+class Tuple {
+public:
+    void *vtable;
+    Tuple *next;                   // 0x04
+    int opcode;
+    unsigned char kind;            // 0x0c
+    char field_d[0x17];
+    tagSYM *sym;                   // 0x24
+    char field_28[8];
+    Tuple *src;                    // 0x30
+    static Tuple *MakeSym(unsigned long op, TupleType type, tagSYM *sym);
+    static Tuple *ReplaceSrc(Tuple *t, Tuple *oldSrc, Tuple *newSrc);
+};
+
+#pragma pack(push, 1)
+// What a symbol of storage class 4 points to.
+struct SymbolInfo {
+    char field_0[0x40];
+    unsigned char bit0 : 1;        // 0x40
+    unsigned char : 7;
+};
+// The front end's record of a symbol.
+struct tagSYMBOL {
+    char field_0[0x1c];
+    int field_1c;                  // 0x1c
+    char field_20[0x1b];
+    unsigned field_3b : 5;         // 0x3b
+    unsigned : 27;
+    unsigned char : 1;             // 0x3f
+    unsigned char field_3f : 3;
+    unsigned char : 4;
+};
+struct tagSYM {
+    TupleType type;                // 0x00
+    SymbolInfo *info;              // 0x04
+    unsigned char storage;         // 0x08
+    char field_9;
+    unsigned char field_a_0 : 7;   // 0x0a
+    unsigned char addressTaken : 1;
+    unsigned char field_b_0 : 5;   // 0x0b
+    unsigned char field_b_5 : 1;
+    unsigned char : 2;
+    tagSYM *parent;                // 0x0c: the symbol this one is a part of, itself for a whole one
+    tagSYM *nextPart;              // 0x10
+    char field_14[0x10];
+    unsigned short bytes;          // 0x24
+    char field_26[0x12];
+    tagSYMBOL *addressSymbol;      // 0x38: stands for the address of this symbol
+    char field_3c[4];
+    tagSYM *pointee;               // 0x40
+};
+#pragma pack(pop)
+
+enum tagSSR_TYPE { SSR_0, SSR_1 };
+enum tagMEMPOOL { POOL_0 };
 
 tagSYMBOL *newsym(tagSSR_TYPE, tagMEMPOOL);
 unsigned long newkey();
 unsigned long SSSetKey(tagSYMBOL *, unsigned long);
 tagSYM *SymMakeUserVar(tagSYMBOL *);
-Tuple *__fastcall Init(int *p, int a, int b, int c);
-void __fastcall ReplaceSrc(Tuple *t, Tuple *oldSrc, Tuple *newSrc);
+
+static __forceinline int InfoBit(tagSYM *sym) { SymbolInfo *info = sym->info; unsigned bit = info->bit0; __assume(sym != 0); return bit; }
 
 namespace InterProceduralRestrictAnalysis {
-void __fastcall ChangeAddrSrcToSymSrc(Tuple *t);
+void ChangeAddrSrcToSymSrc(Tuple *t);
 }
 
-// @ 0x100de940 open 95% regalloc: the original keeps next and the chain walk in stack slots (0x14-byte frame vs 0xc) and places the chain-flag loop before the newsym block
-void __fastcall InterProceduralRestrictAnalysis::ChangeAddrSrcToSymSrc(Tuple *t)
+// @ 0x100de940 forced frame align pad; conv ?Init@TupleType@@AAEXW4TyBaseType@@GW4TyFEAlign@@@Z dead=3
+void InterProceduralRestrictAnalysis::ChangeAddrSrcToSymSrc(Tuple *t)
 {
-    Tuple *src = t->src;
-    while (src) {
-        Tuple *next = src->next;
-        if (src->kind == 3) {
-            tagSYM *sym = (tagSYM *)src->sym;
-            if (sym && sym->field_c == sym && sym->field_c->field_4 != 0 && sym->field_8 == 4 &&
-                (((unsigned char *)sym->field_4)[0x40] & 1) == 0) {
-                tagSYM *s = sym->field_38;
-                if (!s) {
-                    s = (tagSYM *)newsym((tagSSR_TYPE)1, (tagMEMPOOL)0);                    sym->field_38 = s;
-                    SSSetKey((tagSYMBOL *)s, newkey());
-                    s->field_1c = 8;
-                    *(unsigned int *)((char *)s + 0x3b) =
-                        (*(unsigned int *)((char *)s + 0x3b) & ~0x1cu) | 3;
-                    s->field_3f = (s->field_3f & ~0xcu) | 2;
-                }
-                for (tagSYM *q = s; q; q = q->field_10)
-                    *(unsigned char *)((char *)q + 0xa) |= 0x80;
-
-                tagSYM *uv = SymMakeUserVar((tagSYMBOL *)s);
-                int tmp;
-                Init(&tmp, 2, *(unsigned short *)((char *)uv + 0x24),
-                     *(unsigned short *)((char *)uv + 0x24));
-                uv->field_40 = sym;
-                int mask = *(int *)uv ^ tmp;
-                *(int *)uv ^= mask & 0x1ffff;
-                *((unsigned char *)uv + 0xb) |= 0x20;
-                ReplaceSrc(t, src,
-                           Tuple::MakeSym(0x4fc, *(TupleType *)uv, uv));
+    Tuple *next;
+    for (Tuple *src = t->src; src; src = next) {
+        next = src->next;
+        if (src->kind != 3)
+            continue;
+        tagSYM *sym = src->sym;
+        if (sym && sym->parent == sym && sym->parent->info && sym->storage == 4 && !InfoBit(sym)) {
+            tagSYMBOL *address = sym->addressSymbol;
+            if (!address) {
+                for (tagSYM *part = sym->parent; part; part = part->nextPart)
+                    part->addressTaken = 1;
+                address = newsym(SSR_1, POOL_0);
+                sym->addressSymbol = address;
+                SSSetKey(address, newkey());
+                address->field_1c = 8;
+                address->field_3b = 3;
+                address->field_3f = 1;
             }
+            tagSYM *var = SymMakeUserVar(address);
+            var->pointee = sym;
+            var->type = TupleType(TY_UINT, var->bytes, TY_ALIGN_NONE);
+            var->field_b_5 = 1;
+            Tuple::ReplaceSrc(t, src, Tuple::MakeSym(0x4fc, var->type, var));
         }
-        src = next;
     }
 }

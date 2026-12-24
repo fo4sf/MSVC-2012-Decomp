@@ -5,7 +5,6 @@
 1013d410  open  87% regalloc: the original keeps token in esi, scope in ebx and len in edi (esi reused for 0x1000), and has no /GS GSCopy slot for scope; mine spills scope to a GSCopy slot, which shifts every stack slot by 8. Block order is profile-driven (hot/cold split, 137 cold bytes).
 1013db90  open  86% frame: with the fallback cold the holder starts at ebp-20 rather than ebp-16 and the name pointer is above it; GS prevents a slot swap
 1013e740  open  84% other: rebuilt from the 2005 source (imeta.c) and the 17.00 listing; the TypeSpec withPrefix tail, the vtable access shape and the profile block placement still differ
-101ee8d0  open  95% regalloc: with `frame align pad`, `n` and `left` first and in esi, sig in esi, at in edi and used in ebx, one instruction is left: the load of count into `left`, which the original has after the return type's copy (where sig is read from memory all the same), ours before the test of convention; a loop over `count` itself puts the load there, but then sig stays in esi over that copy
 101eecb0  open  regalloc: the original keeps pbSig in ebx, the running offset in esi and pcch in edi and uses a 0x14-byte frame; this build spills them differently and shares the element type with the loop count
 101ef710  open  other: COM interface calls and security-cookie code need the exact source layout to match; this reconstruction differs in register allocation
 101f0410  open  -

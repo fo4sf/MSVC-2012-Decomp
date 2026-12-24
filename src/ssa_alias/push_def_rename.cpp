@@ -79,7 +79,7 @@ inline void Tuple::set_ssa_DefNo(unsigned value)
     defNo = value;
 }
 
-// @ 0x1005dbf0 open 81%
+// @ 0x1005dbf0 open 81% regalloc: needs frame align on; the pool size is compared and changed in memory and the thread block loaded again; register search with and without a guessed profile stays far off
 tagOPTRENAME *SsaOptPushDefRename(Tuple *t, SSA_CONTEXT context, Tuple *leaf, int hash, tagBLOCK *block)
 {
     PushDef(t, context, leaf, hash);

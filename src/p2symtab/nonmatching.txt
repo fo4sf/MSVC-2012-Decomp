@@ -1,7 +1,7 @@
 # whole bodies, not byte-exact: va  state  note   (tools/manifests.py)
 100c6230  open  84% regalloc: whole body present; the original keeps sig in edi and e in esi with a 0x424 frame (ours 0x41c), and the profiled block order differs
 100fbdf0  open  84%
-10101770  open  71%
+10101770  open  75% other: with frame:align=on what is left is `mov al, bl / test al, al` for `held` (ours masks it; without the mask c2 keeps held and global in one register, whatever type, __assume, escape or later reassignment was tried, and no copyprop site undoes it) and the block order
 101193c0  open  58% regalloc: the 2005 body was adapted (TLS module at 0x850, 2012 buffers at 0x1858/0x2878, 2012 assert codes) but ours is 601 bytes vs 207 hot - the hot path is not yet collapsed like the original's, and the cxx_undname_aux/managed-name split differs 58%
 10119490  open  73% regalloc: the source is the 2005 reconstruction of the same function (undname into the thread buffers, "`adjustor" thunk rewriting with "[thunk]:", size 0x1018 for the offset output) and the import calls are dllimport, but c2 keeps adj/out in stack slots (frame 0x10) where the original has them in edi/esi (frame 8), and it computes the flags as a branchless mask instead of the original's 0x80/0x1000 + or 0x800 branches; the profile's cold-block placement is not reproduced either
 1011b890  open  87% regalloc: esi is saved after the early exit (shrink-wrapped) where the original saves it with ebx and edi, the opcode of the loop is in eax where the original keeps it in ecx, and the thread-state base is folded into the field offset instead of being computed with `add eax, 8`

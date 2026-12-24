@@ -1,3 +1,0 @@
-# whole bodies, not byte-exact: va  state  note   (tools/manifests.py)
-10047870  open  61% other: the register-scanning loop and cold blocks are rebuilt from the listing only; the switch arms, the second xor block and the 0x18 frame are not decoded
-10196e10  open  78% regalloc: missing 8-byte frame alignment (and esp,-8), tuple helper argument order and register roles differ

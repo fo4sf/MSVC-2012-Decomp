@@ -1,6 +1,6 @@
 # whole bodies, not byte-exact: va  state  note   (tools/manifests.py)
 100884b0  open  94%
-100eb110  open  90% other: the original passes EnterCallSignature its last argument nearest to the return address, before the by-value one; EnterCallSignature (0x100edc10) reads them that way too, and no declaration gives it
+100eb110  open  91% other: only the call of EnterCallSignature differs, apart from the frame (frame align on), one register (s338 ecx) and the block order: the original pushes its last argument after the by-value one, nearest to the return address, and EnterCallSignature (0x100edc10) reads them that way. The link puts stack arguments in that order when all callers have an aligned frame (docs/codegen.md, _FMput), which a frame line does not bring about; no declaration gives it
 100eb2a0  open  52% frame: the original homes ECX and several locals in an EBP frame and passes a four-word argument
 100eb5d0  open  frame: the original keeps func in EBX and the tuple in EDI, homes func at [esp+0x10], and builds a
 100eba10  open  11% other: every instruction is equal with frame align on; layout 0,1,15,7,8,12,9,5,4,6,13,3,2,11,14/10, but data/functions.csv lacks the cold piece 102c66f4:12 and the check does not accept the byte table, which is addressed from 0x50d bytes before it
@@ -12,6 +12,3 @@
 10183250  layout  -
 101b36f0  open  layout: most of the body lives in the cold area; the compiler must place those blocks
 101b41a0  open  59% other: a 415-byte profile-driven function with two BV liveness passes and a cold area; not reduced to source
-101f2a30  open  81% other: the original keeps the outer loop's `again` flag in memory and tests it; ours turns every assignment into a jump
-101f3880  open  76% regalloc: with frame align on; shrinkwrap off; counts entry=0 bi@17.0=0:0:0 fill; speed off; reg count edx; reg c ecx only the stores of count and value are left: the original stores both at the start and count in the first loop, the build after it
-101f3ff0  open  97% other: c2force makes every instruction and both switch tables equal (conv ?FgBuildFlowGraphMinimal@@YIXPAUtagFUNC@@_N@Z dead=1; reg _func$1#1 esi), but the check cuts an ltcg function at its $LN table labels, so it cannot prove it

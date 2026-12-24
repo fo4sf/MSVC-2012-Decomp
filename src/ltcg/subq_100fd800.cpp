@@ -1,19 +1,20 @@
-// @ 0x100fd800 open 69% other: rebuilt from the 2005 source (ltcg.c) and the 17.00 listing; the found/new-entry tails are still split differently, TLS offsets are unresolved (0 vs 8) and the profile moved 234 bytes to the cold area
-// LtcgMapFile: map (or find already mapped) file by name and cache key; 2005 source ltcg.c has the old shape.
+// LtcgMapFile (ltcg.obj): maps a part of a file, or finds the mapping that was made before.
+// build: /Zc:wchar_t-
+#include <string.h>
+#pragma intrinsic(wcscmp)
+
 struct tagFILEMAPLIST {
-    tagFILEMAPLIST *next;       // 0
-    tagFILEMAPLIST *prev;       // 4
-    unsigned short *name;       // 8
-    unsigned field_c;           // c
-    unsigned field_10;          // 10
-    void *view;                 // 14
-    unsigned size;              // 18
-    unsigned id;                // 1c
+    tagFILEMAPLIST *next;       // 0x00
+    tagFILEMAPLIST *prev;       // 0x04
+    wchar_t *name;              // 0x08
+    unsigned long length;       // 0x0c
+    unsigned long offset;       // 0x10
+    void *view;                 // 0x14
+    unsigned size;              // 0x18
+    int id : 24;                // 0x1c
+    unsigned isPch : 1;
 };
-class rwlock {
-public:
-    void Release();
-};
+class rwlock;
 extern rwlock *global_symtab_lock;
 template <class T, rwlock *&Lock>
 class LockedAccess {
@@ -21,100 +22,95 @@ public:
     T ptr;
 };
 extern LockedAccess<tagFILEMAPLIST *, global_symtab_lock> FileMapList, FileMapListEnd;
-struct WinMdModule {
-    char field_0[0x230];
-    unsigned field_230;
-    char field_234[0x1c];
-    unsigned field_250;
-    tagFILEMAPLIST *field_254;
-};
-extern __declspec(thread) WinMdModule *tls_850;
-extern unsigned g_103e7fac;
-char *__fastcall FMapFile(unsigned short *, unsigned *, unsigned, unsigned);
-void __fastcall LtcgCachePolicy(unsigned, int);
-void *__fastcall p2malloc(unsigned);
-unsigned short *__fastcall p2wcsdup(const unsigned short *);
-void __fastcall LtcgPromoteFile(tagFILEMAPLIST *);
-void __fastcall LtcgAddToMappedILByteCount(unsigned);
 
-static int NameCmp(const unsigned short *p, const unsigned short *q)
+// What the thread compiles.
+struct ModuleState {
+    char field_0[0x230];
+    void *view;                 // 0x230
+    char field_234[0x250 - 0x234];
+    int fileId;                 // 0x250
+    tagFILEMAPLIST *file;       // 0x254
+};
+extern __declspec(thread) ModuleState *tls_850;
+struct ThreadState {
+    char field_0[0x848];
+    ModuleState *module;        // 0x850 of the thread's block
+};
+extern __declspec(thread) ThreadState tls_8;
+extern int g_103e7fac;          // the number of the next mapped file
+
+char *FMapFile(wchar_t *name, unsigned *size, unsigned length, unsigned offset);
+void LtcgCachePolicy(unsigned, int);
+void *p2malloc(unsigned);
+wchar_t *p2wcsdup(const wchar_t *);
+void LtcgPromoteFile(tagFILEMAPLIST *);
+void LtcgAddToMappedILByteCount(unsigned);
+
+static __forceinline int NextId()
 {
-    unsigned short c;
-    for (;;) {
-        c = p[0];
-        if (c != q[0])
-            break;
-        if (!c)
-            return 0;
-        c = p[1];
-        if (c != q[1])
-            break;
-        p += 2;
-        q += 2;
-        if (!c)
-            return 0;
-    }
-    return p[0] < q[0] ? -1 : 1;
+    return g_103e7fac++;
 }
 
-void *__fastcall LtcgMapFile(unsigned short *name, unsigned long a2, unsigned long a3, unsigned int *sizeOut,
-                             int pch)
+// @ 0x100fd800 forced 0,1,2,3,4,5,6,8,11,12,7,20,22,24,25,26,27,28,29,31,32,33,34,30/9,10,13,14,15,16,17,18,19,21,23; frame align on
+void *__fastcall LtcgMapFile(wchar_t *name, unsigned long length, unsigned long offset, unsigned int *sizeOut, int isPch)
 {
-    tagFILEMAPLIST *f;
-    for (f = FileMapList.ptr; f; f = f->next) {
-        if (NameCmp(f->name, name) != 0)
-            continue;
-        if (a3 != f->field_10 || a2 != f->field_c)
-            continue;
-        LtcgPromoteFile(f);
-        *sizeOut = f->size;
-        if (pch == 0)
-            tls_850->field_254 = f;
-        if (f->view == 0) {
-            unsigned sz;
-            LtcgCachePolicy(f->size, 1);
-            f->view = FMapFile(name, &sz, a2, a3);
-            LtcgAddToMappedILByteCount(sz);
-            unsigned id = g_103e7fac++;
-            f->id ^= id & 0xffffff;
-            if (pch == 0)
-                tls_850->field_250 = (int)(f->id << 8) >> 8;
-            if (pch == 0)
-                tls_850->field_230 = (unsigned)f->view;
+    unsigned size;
+    for (tagFILEMAPLIST *f = FileMapList.ptr; f; f = f->next) {
+        if (!wcscmp(f->name, name) && offset == f->offset && length == f->length) {
+            LtcgPromoteFile(f);
+            *sizeOut = f->size;
+            if (!isPch) {
+                ThreadState *state = &tls_8;
+                __assume(state != 0);
+                state->module->file = f;
+            }
+            if (!f->view) {
+                LtcgCachePolicy(f->size, 1);
+                void *view = FMapFile(name, &size, length, offset);
+                unsigned bytes = size;
+                f->view = view;
+                LtcgAddToMappedILByteCount(bytes);
+                f->id = NextId();
+            }
+            if (!isPch) {
+                tls_850->fileId = f->id;
+                tls_850->view = f->view;
+            }
             return f->view;
         }
-        return f->view;
     }
-    {
-        unsigned sz;
-        void *view = FMapFile(name, &sz, a2, a3);
-        if (!view)
-            return 0;
-        LtcgCachePolicy(sz, 0);
-        tagFILEMAPLIST *n = (tagFILEMAPLIST *)p2malloc(0x20);
-        n->name = p2wcsdup(name);
-        n->view = view;
-        if (pch == 0) {
-            unsigned id = g_103e7fac++;
-            n->id ^= id & 0xffffff;
-            tls_850->field_250 = (int)(n->id << 8) >> 8;
-            tls_850->field_230 = (unsigned)n->view;
-        }
-        n->field_c = a2;
-        n->size = sz;
-        n->field_10 = a3;
-        n->prev = 0;
-        n->next = FileMapList.ptr;
-        FileMapList.ptr = n;
-        if (n->next)
-            n->next->prev = n;
-        else
-            FileMapListEnd.ptr = n;
-        n->id ^= (pch << 24) & 0x1000000;
-        *sizeOut = a2;
-        LtcgAddToMappedILByteCount(sz);
-        if (pch == 0)
-            tls_850->field_254 = n;
-        return view;
+    if (offset)
+        LtcgCachePolicy(offset, 1);
+    void *view = FMapFile(name, &size, length, offset);
+    if (!view) {
+        *sizeOut = 0;
+        return 0;
     }
+    unsigned bytes = size;
+    if (!offset)
+        LtcgCachePolicy(bytes, 1);
+    tagFILEMAPLIST *f = (tagFILEMAPLIST *)p2malloc(sizeof(tagFILEMAPLIST));
+    f->name = p2wcsdup(name);
+    f->view = view;
+    if (!isPch) {
+        f->id = NextId();
+        tls_850->fileId = f->id;
+        tls_850->view = f->view;
+    }
+    f->length = length;
+    f->size = bytes;
+    f->offset = offset;
+    f->next = FileMapList.ptr;
+    f->prev = 0;
+    FileMapList.ptr = f;
+    if (f->next)
+        f->next->prev = f;
+    else
+        FileMapListEnd.ptr = f;
+    f->isPch = isPch;
+    *sizeOut = bytes;
+    LtcgAddToMappedILByteCount(bytes);
+    if (!isPch)
+        tls_850->file = f;
+    return view;
 }

@@ -1,28 +1,32 @@
-// @ 0x100ba1a0 open 64%
-
-struct tagSYMBOL;
-struct tagSYMTAB { tagSYMBOL *buckets[0x400]; };
-struct tagSYMBOL {
-    tagSYMBOL *next;          // 0x00
-    char field_4[4];
-    void *module;             // 0x08
-    char field_c[0x14];
-    unsigned flags;           // 0x20
-    char field_24[4];
-    unsigned long key;        // 0x28
-    char field_2c[8];
-    unsigned char storage;    // 0x34
-    unsigned char field_35;
-    unsigned char field_36;   // 0x36
-    unsigned char field_37;
-    char field_38[6];
-    unsigned char field_3e;
-    unsigned char field_3f;   // 0x3f
-    char field_40[0x1e];
-    unsigned char field_5e;   // 0x5e
-    char field_5f[4];
-    unsigned char field_63;   // 0x63
+// build: /O2
+struct tagMOD;
+#pragma pack(push, 1)
+struct initil {
+    char field_0[0x10];
+    unsigned long owner;            // 0x10
 };
+struct tagSYMBOL {
+    tagSYMBOL *link;                // 0x00
+    char *name;                     // 0x04
+    tagMOD *mod;                    // 0x08
+    char field_c[0x14];
+    unsigned flags;                 // 0x20
+    int field_24;
+    unsigned long key;              // 0x28
+    int field_2c[2];
+    unsigned char storage;          // 0x34
+    unsigned char field_35;
+    unsigned char field_36;
+    initil *init;                   // 0x37
+    int field_3b;
+    unsigned char field_3f_0 : 1;   // 0x3f
+    unsigned char scope : 3;
+    unsigned char field_3f_4 : 4;
+    char field_40[0x23];
+    unsigned char copies;           // 0x63
+};
+#pragma pack(pop)
+struct tagSYMTAB { tagSYMBOL *buckets[0x400]; };
 
 template<class T> class InterlockedCounter { public: volatile T value; };
 class ValidateNoWorkerWrite;
@@ -32,61 +36,58 @@ extern InterlockedCounter<unsigned long> L2Key;
 extern AccessControlled<int, ValidateNoWorkerWrite> Ltcg;
 extern "C" long _InterlockedIncrement(volatile long *);
 #pragma intrinsic(_InterlockedIncrement)
-extern __declspec(thread) char tls_0[];
-extern __declspec(thread) char tls_5924[0x70];
-
-struct MapEntry {
-    MapEntry *next;           // 0x00
-    tagSYMBOL *sym;           // 0x04
-    char field_8[8];
-};
-struct FESYMMAP {
-    MapEntry *buckets[0x400];
-    MapEntry *GetEntry(tagSYMBOL *sym, bool insert, bool expanding);
-    int TransferEntry(tagSYMBOL *sym, unsigned long hash);
-};
-extern __declspec(thread) FESYMMAP tls_858;
-
 __declspec(noreturn) void __cdecl fatal(int, ...);
-tagSYMBOL *__fastcall putsym(tagSYMTAB *, tagSYMBOL *, int);
 
-__forceinline MapEntry *FESYMMAP::GetEntry(tagSYMBOL *sym, bool insert, bool expanding)
-{
-    unsigned index = sym->key & 0x3ff;
-    MapEntry *entry = buckets[index];
-    MapEntry *prev = 0;
-    while (entry) {
-        if (entry->sym == sym) {
-            if (expanding) {
-                if (prev)
-                    prev->next = entry->next;
-                else
-                    buckets[index] = entry->next;
+// The front end's symbols by key.
+class FESYMMAP {
+public:
+    struct MapEntry {
+        MapEntry *next;             // 0x00
+        tagSYMBOL *symbol;          // 0x04
+    };
+    MapEntry *buckets[0x400];
+    __forceinline MapEntry *GetEntry(tagSYMBOL *symbol, unsigned long key, bool remove)
+    {
+        MapEntry **bucket = &buckets[key & 0x3ff];
+        MapEntry *last = 0;
+        MapEntry *entry;
+        for (entry = *bucket; entry; entry = entry->next) {
+            if (entry->symbol == symbol) {
+                if (remove) {
+                    if (last)
+                        last->next = entry->next;
+                    else
+                        *bucket = entry->next;
+                }
+                break;
             }
-            return entry;
+            last = entry;
         }
-        prev = entry;
-        entry = entry->next;
+        return entry;
     }
-    return 0;
-}
-
-__forceinline int FESYMMAP::TransferEntry(tagSYMBOL *sym, unsigned long hash)
-{
-    unsigned from = sym->key & 0x3ff;
-    unsigned to = hash & 0x3ff;
-    bool moves = from != to;
-    int found = 0;
-    MapEntry *entry = GetEntry(sym, false, moves);
-    if (entry) {
-        if (moves) {
+    __forceinline int TransferEntry(tagSYMBOL *symbol, unsigned long old, unsigned long key)
+    {
+        unsigned from = old & 0x3ff;
+        unsigned to = key & 0x3ff;
+        bool moves;
+        if (from == to)
+            moves = false;
+        else
+            moves = true;
+        MapEntry *entry = GetEntry(symbol, old, moves);
+        if (entry && moves) {
             entry->next = buckets[to];
             buckets[to] = entry;
         }
-        found = 1;
+        return entry != 0;
     }
-    return found;
-}
+};
+extern __declspec(thread) tagMOD *tls_850;          // the current module
+extern __declspec(thread) FESYMMAP tls_858;
+extern __declspec(thread) char tls_5924[0x70];      // a symbol that is in no map
+
+enum PutSymFlags { PUTSYM_NONE };
+tagSYMBOL *putsym(tagSYMTAB *, tagSYMBOL *, PutSymFlags);
 
 static __forceinline unsigned long NewKey()
 {
@@ -98,11 +99,12 @@ static __forceinline unsigned long NewKey()
 
 static __forceinline void SetKey(tagSYMBOL *sym, unsigned long key)
 {
-    if (sym->key != key) {
-        if (sym->key && key && sym != (tagSYMBOL *)&tls_5924) {
-            tls_858.TransferEntry(sym, key);
-            if ((sym->flags & 0x480) && sym->field_3e)
-                *(unsigned long *)((char *)sym + 0x10) = key;
+    unsigned long old = sym->key;
+    if (old != key) {
+        if (old && key && sym != (tagSYMBOL *)&tls_5924) {
+            tls_858.TransferEntry(sym, old, key);
+            if ((sym->flags & 0x480) && sym->init)
+                sym->init->owner = key;
             if (!Ltcg.value || key < L2Key.value)
                 sym->field_36 &= ~0x10;
         }
@@ -110,35 +112,35 @@ static __forceinline void SetKey(tagSYMBOL *sym, unsigned long key)
     }
 }
 
-// Gives every symbol of the inlinee's symbol table a fresh key in the caller's table and hands it to putsym.
-void __fastcall MergeSymTab(tagSYMTAB *to, tagSYMTAB *from)
+// @ 0x100ba1a0 open 74% regalloc: the original keeps the bucket pointer in esi, sym in ebx and spills the new key; it loads the TLS block and masks the old key twice, and branches for the bool moves where ours uses setne
+// Moves an inlinee's symbols into the caller's table under fresh keys. Those of scope 3 stay where they are.
+void MergeSymTab(tagSYMTAB *to, tagSYMTAB *from)
 {
-    int i;
-    for (i = 0; i < 0x400; i++) {
-        tagSYMBOL *s = from->buckets[i];
-        while (s) {
-            tagSYMBOL *nx = s->next;
-            if (s->storage != 1 || (*(unsigned *)((char *)s + 0x37) & 0x1c000) != 0xc000) {
-                tagSYMBOL *old;
-                SetKey(s, NewKey());
-                if (s->storage == 1 && (*(unsigned *)((char *)s + 0x37) & 0x1c000) == 0x4000)
-                    s->field_5e++;
-                old = (tagSYMBOL *)s->module;
-                putsym(to, s, 0);
-                if (s->flags & 0x2000000)
-                    s->module = old;
-            }
-            if (s->storage == 1) {
-                unsigned v;
-                if (Ltcg.value)
-                    v = s->key >= L2Key.value;
+    for (int i = 0; i < 0x400; i++) {
+        tagSYMBOL *last = 0;
+        tagSYMBOL *next;
+        for (tagSYMBOL *sym = from->buckets[i]; sym; sym = next) {
+            next = sym->link;
+            if (sym->storage == 1 && sym->scope == 3) {
+                if (last)
+                    last->link = sym;
                 else
-                    v = 0;
-                if (v == 0)
-                    *(unsigned *)((char *)s + 0x37) &= ~0x2000;
+                    from->buckets[i] = sym;
+                last = sym;
+                continue;
             }
-            s = nx;
+            SetKey(sym, NewKey());
+            if (sym->storage == 1 && sym->scope == 1)
+                sym->copies++;
+            if (!(sym->flags & 0x2000000))
+                sym->mod = tls_850;
+            putsym(to, sym, PUTSYM_NONE);
+            if (sym->storage == 1 && !(sym->field_36 & 0x20))
+                sym->field_3f_0 = 0;
         }
-        from->buckets[i] = 0;
+        if (last)
+            last->link = 0;
+        else
+            from->buckets[i] = 0;
     }
 }

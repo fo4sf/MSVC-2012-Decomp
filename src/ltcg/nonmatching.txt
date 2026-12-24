@@ -1,6 +1,4 @@
 # whole bodies, not byte-exact: va  state  note   (tools/manifests.py)
 1004e330  open  84% regalloc: the entry scan keeps its tuple in eax and the operand in ecx (the original the other way round), the opcode range folds into one subtraction, and the thread-block add resolves to this link's TLS offset, not 8
-100fd800  open  69% other: rebuilt from the 2005 source (ltcg.c) and the 17.00 listing; the found/new-entry tails are still split differently, TLS offsets are unresolved (0 vs 8) and the profile moved 234 bytes to the cold area
 100fd990  open  80% layout: the original keeps both eviction loops cold and reloads the mapped byte count and threshold on the path that skips files; this build hoists both loads before the policy branch
-1012e2e0  open  76%
 10182cd0  open  89% regalloc: the constant 0x54d is kept in edx across the label scan, where the original has edx for the operand pointer and compares with an immediate

@@ -137,7 +137,7 @@ static inline char *State()
 
 // Whether distributing the constant factor over the sum t's other operand keeps every constant of the sum: each
 // constant that is not a signed integer has to survive (c * k) / k, or (c << k) >> k, in t's type.
-// @ 0x1004cd70 open 70% regalloc: the original keeps t in esi with a stack home and v in a stack home of its own (eight more bytes of frame); with v in registers ours shares the two paths' last FixIval call and compare, which the original has twice
+// @ 0x1004cd70 forced 0,1,3,5,16,17,6,15,19,20,7,8,9,10,11,18,4,12,2~,13,14
 __declspec(noinline) int OptIsLegalDistrib(Tuple *factor, Tuple *t)
 {
     if (factor->get_kind() == 7 && (t->opcode == OPMUL || t->opcode == OPSHL)) {
@@ -147,7 +147,7 @@ __declspec(noinline) int OptIsLegalDistrib(Tuple *factor, Tuple *t)
         for (Tuple *c = sum->src; c; c = c->next) {
             if (c->get_kind() != 7 || (c->type.bits & 0x1f000) == 0x1000)
                 continue;
-            unsigned __int64 v;
+            volatile unsigned __int64 v;
             if (t->opcode == OPMUL) {
                 if (factor->get_ival() == 0)
                     return 0;
@@ -321,7 +321,63 @@ __declspec(noinline) Tuple *OptInsertUnary(unsigned long, Tuple *src, Tuple *par
     return expr;
 }
 
-// @ 0x1004c1f0 open 59% inline: the original inlines the OPMUL call to OptDistrib (profile); its bit tests use and where ours use test; it keeps more values in memory (one more slot), its block order is the profile's and its table has an entry for OPCMP
+extern "C" void _ReadWriteBarrier(void);
+#pragma intrinsic(_ReadWriteBarrier)
+static __forceinline Tuple *DefinitionOf(tagSYM *sym)
+{
+    __assume(sym != 0);
+    return sym->definition;
+}
+
+static __forceinline unsigned long OpcodeOf(Tuple *t)
+{
+    __assume(t != 0);
+    return t->opcode;
+}
+
+// OptDistrib over a sum. The profile had the original's OptDistrib inlined at the OPMUL case below; there the store to
+// TREE_CHANGED goes through the state's address, where OptDistrib's own names it directly, so the copy is written out.
+static __forceinline int OptDistribSum(Tuple **pt, Tuple *parent)
+{
+    if (NoCodeGenPass.value && OPT_PASS == 1)
+        return 0;
+    Tuple *t = *pt;
+    Tuple *factor = 0;
+    Tuple *s;
+    for (s = t->src; s; s = s->next) {
+        if (s->opcode == OPADD)
+            continue;
+        if (!zapKindMask(s, 0x180) || factor)
+            return 0;
+        factor = s;
+    }
+    if (!factor)
+        return 0;
+    if (!OptIsLegalDistrib(factor, t))
+        return 0;
+    Tuple::UnlinkSrc(t, factor);
+    Tuple *sum = t->src;
+    Tuple::CopyDebugTags(sum, t);
+    s = sum->src;
+    sum->src = 0;
+    Tuple *next;
+    for (; s; s = next) {
+        next = s->next;
+        if (zapKindMask(s, 0xffe))
+            s->operandFlags &= ~0x40;
+        s->next = 0;
+        Tuple *product = Tuple::MakeTmpBinary(t->opcode, t->type, s, Tuple::Copy(factor, Pool0), 0, 0);
+        product->field_24 = 2;
+        Tuple::AppendSrc(sum, product);
+        OptConstFold(OptPeeps(product, sum), sum);
+    }
+    Tuple::Free(factor);
+    TREE_CHANGED = 1;
+    *pt = OptPeeps(t, parent);
+    return 1;
+}
+
+// @ 0x1004c1f0 open 91% inline: the original inlines the OPMUL call to OptDistrib (profile); its bit tests use and where ours use test; it keeps more values in memory (one more slot), its block order is the profile's and its table has an entry for OPCMP
 Tuple *OptTdCanonTree(Tuple *t, Tuple *parent)
 {
     Tuple *src;
@@ -329,17 +385,17 @@ Tuple *OptTdCanonTree(Tuple *t, Tuple *parent)
     switch (kind) {
     case 1:
     case 2:
-        if (IS_REG(t) && t->sym->definition
-            && (t->sym->definition->opcode == OPASSIGN || t->sym->definition->opcode == OPLOAD))
+        if (zapKindMask(t, 0x6) && DefinitionOf(t->sym)
+            && (OpcodeOf(DefinitionOf(t->sym)) == OPASSIGN || OpcodeOf(DefinitionOf(t->sym)) == OPLOAD))
             t = OptZapDummyAssign(t, parent);
         break;
     case 5:
     case 6:
         src = t->src;
-        if (src && IS_REG(src) && src->sym->definition
-            && (src->sym->definition->opcode == OPASSIGN || src->sym->definition->opcode == OPLOAD)) {
+        if (src && zapKindMask(src, 0x6) && DefinitionOf(src->sym)
+            && (OpcodeOf(DefinitionOf(src->sym)) == OPASSIGN || OpcodeOf(DefinitionOf(src->sym)) == OPLOAD)) {
             t = OptZapDummyAssign(t, parent);
-            if (parent && !IS_MEM(t) && parent->opcode == OPLOAD)
+            if (parent && !zapKindMask(t, 0x60) && parent->opcode == OPLOAD)
                 parent->opcode = MapOpcode(OPASSIGN);
         }
         break;
@@ -367,7 +423,7 @@ Tuple *OptTdCanonTree(Tuple *t, Tuple *parent)
             }
             break;
         case OPMUL:
-            OptDistrib(&t, OPADD, parent);
+            OptDistribSum(&t, parent);
             break;
         case OPSHL:
             if (src->opcode == OPADD && OptDistrib(&t, OPADD, parent))
@@ -391,13 +447,12 @@ Tuple *OptTdCanonTree(Tuple *t, Tuple *parent)
                 OptDistrib(&t, OPAND, parent);
             break;
         case OPCMP:
-            // The original's table keeps an entry of its own for compares, which leads to the end: whatever this
-            // case held was removed after the switch was laid out. An empty case does not keep the entry.
+            _ReadWriteBarrier();
             break;
         }
         break;
     }
-    if (!IS_LEAF(t)) {
+    if (!zapKindMask(t, 0xffe)) {
         int changed = 0;
         Tuple *next;
         for (Tuple *s = t->src; s; s = next) {

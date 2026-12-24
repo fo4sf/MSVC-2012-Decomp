@@ -5,6 +5,19 @@ struct tagBV {
     unsigned __int64 *words;
 };
 
+extern const unsigned __int64 BIT_masks[];
+
+// The list iterator's comparison shares its code with that of std::string's iterator, whose name the linker kept.
+namespace std {
+template <class T> struct _Simple_types {};
+template <class T> class _String_val {};
+template <class Val> class _String_const_iterator {
+public:
+    void *position;
+    __declspec(noinline) bool operator!=(const _String_const_iterator &other) const { return position != other.position; }
+};
+}
+
 struct tagCALLGRAPHNODE {
     tagCALLGRAPHNODE *next;
     char field_4[0x8c];
@@ -32,44 +45,46 @@ public:
     struct iterator {
         UniqueCallGraphNodeList *list;
         unsigned index;
-        iterator(UniqueCallGraphNodeList *owner, unsigned position)
+        __forceinline iterator(UniqueCallGraphNodeList *owner, unsigned position)
             : list(owner), index(position) {}
-        bool operator!=(const iterator &other) const;
-        void operator++(int);
-        void operator--(int);
+        __declspec(noinline) bool operator!=(const iterator &other) const { return index != other.index || list != other.list; }
+        __declspec(noinline) void operator++(int)
+        {
+            for (++index; index < list->limit; ++index) {
+                if (list->members->words[index >> 6] & BIT_masks[index & 63])
+                    break;
+            }
+        }
+        __declspec(noinline) void operator--(int)
+        {
+            for (--index; index; --index) {
+                if (list->members->words[index >> 6] & BIT_masks[index & 63])
+                    break;
+            }
+        }
         tagCALLGRAPHNODE *pop();
     };
     iterator begin();
     iterator rbegin();
-    iterator end() { return iterator(this, limit); }
-    iterator rend() { return iterator(this, 0); }
+    __forceinline iterator end() { return iterator(this, limit); }
+    __forceinline iterator rend() { return iterator(this, 0); }
     bool IsEmpty();
 };
-
-namespace std {
-template <class T> struct _Simple_types {};
-template <class T> class _String_val {};
-template <class Val> class _String_const_iterator {
-public:
-    void *position;
-    bool operator!=(const _String_const_iterator &) const;
-};
-}
 
 struct SolverLink {
     SolverLink *next, *prev;
     CallGraphSolver *value;
 };
 struct SolverIterator : std::_String_const_iterator<std::_String_val<std::_Simple_types<char> > > {
-    SolverIterator(SolverLink *link) { position = link; }
-    SolverIterator &operator++() { position = ((SolverLink *)position)->next; return *this; }
-    CallGraphSolver *operator*() const { return ((SolverLink *)position)->value; }
+    __forceinline SolverIterator(SolverLink *link) { position = link; }
+    __forceinline SolverIterator &operator++() { position = ((SolverLink *)position)->next; return *this; }
+    __forceinline CallGraphSolver *operator*() const { return ((SolverLink *)position)->value; }
 };
 struct SolverList {
     SolverLink *head;
     unsigned size;
-    SolverIterator begin() { return SolverIterator((*(SolverLink *volatile *)&head)->next); }
-    SolverIterator end() { return SolverIterator(head); }
+    __forceinline SolverIterator begin() { return SolverIterator(head->next); }
+    __forceinline SolverIterator end() { return SolverIterator(head); }
 };
 
 class CallGraphPass {
@@ -83,25 +98,21 @@ public:
     void PropagateToAllCallers(tagCALLGRAPHNODE *);
 };
 
-// @ 0x10137dd0 open 96%
+// The bodies of the iterators' operators stand in this file because the caller relies on what they leave alone: no int
+// argument is passed to ++ and --, and != does not write to its operands.
+// @ 0x10137dd0 forced 0,1,2,3,4,11,5,6,12,7,8,9,10,13; frame align pad; counts entry=1000 bi@5.0=0:0:0 bi@33.0=0:0:0 bi@61.0=0:0:0 bi@89.0=0:0:0 fill; speed off
 void CallGraphPass::Run()
 {
-    if (!bottomUp.IsEmpty()) {
+    while (!bottomUp.IsEmpty() || !topDown.IsEmpty()) {
         for (UniqueCallGraphNodeList::iterator i = bottomUp.rbegin(); i != bottomUp.rend(); i--)
             PropagateToAllCallees(i.pop());
         calleePasses++;
-    }
-    if (!topDown.IsEmpty()) {
         for (UniqueCallGraphNodeList::iterator i = topDown.begin(); i != topDown.end(); i++)
             PropagateToAllCallers(i.pop());
         callerPasses++;
-    }
-    SolverIterator i = solvers.begin();
-    while (i != solvers.end()) {
-        CallGraphSolver *solver = *i;
-        if (calleePasses < solver->passLimit)
-            break;
-        ++i;
+        for (SolverIterator i = solvers.begin(); i != solvers.end(); ++i)
+            if (calleePasses < (*i)->passLimit)
+                break;
     }
 }
 }
